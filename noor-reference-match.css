@@ -148,3 +148,23 @@ html:is([data-noor-theme="rose-gold"],[data-noor-theme="burgundy-crest"]):not([d
 #workspace .sp-schedule-detail .sp-ref-period{width:100%;color:var(--ink,#49333d);cursor:default}
 html[data-noor-mode=dark] #workspace .sp-ref-period-badge.np-scheduled{background:#332c4d!important;color:#e7d3ff!important}
 html[data-noor-mode=dark] #workspace .sp-ref-period-badge.np-waiting{background:#493e2b!important;color:#ffe4ad!important}
+
+/* Teacher timetable status pills. */
+#workspace #view-overview .noor-t4 .nt-period-summary .nt-period-badge.complete{
+ background:#dcf6e9!important;color:#22704f!important;
+}
+#workspace #view-overview .noor-t4 .nt-period-summary .nt-period-badge.current{
+ background:#c9efd6!important;color:#145c31!important;
+}
+#workspace #view-overview .noor-t4 .nt-period-summary .nt-period-badge.pending{
+ background:#fcebf3!important;color:#8b3a65!important;
+}
+html[data-noor-mode=dark] #workspace #view-overview .noor-t4 .nt-period-summary .nt-period-badge.complete{
+ background:#214437!important;color:#b8f4d4!important;
+}
+html[data-noor-mode=dark] #workspace #view-overview .noor-t4 .nt-period-summary .nt-period-badge.current{
+ background:#164d30!important;color:#bff7cf!important;
+}
+html[data-noor-mode=dark] #workspace #view-overview .noor-t4 .nt-period-summary .nt-period-badge.pending{
+ background:#4c2841!important;color:#ffd0e6!important;
+}

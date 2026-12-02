@@ -19,7 +19,7 @@ test('period timeline displays one through eight, uses school default times and 
  assert.match(html,/8:50 AM/);assert.match(html,/Not set/);assert.equal((html.match(/Verb tenses/g)||[]).length,1);
 });
 test('recorded status stays visible while period editing controls are collapsed',()=>{
- const api=teacher(),html=api.statusHTML(period,{status:'ongoing'});
+ const api=teacher(),html=api.statusHTML({...period,schedule_status:'Scheduled now'},{status:'ongoing'});
  assert.match(html,/nt-period-badge current">Live/);assert.match(html,/aria-expanded="false"/);
  assert.match(html,/class="nt-period-actions"[^>]+ hidden/);assert.match(html,/data-complete-period="one"/);
  assert.match(html,/data-edit-period="one"/);assert.match(html,/data-daily-period="one"/);

@@ -25,7 +25,24 @@ test('dashboard combines notes and assignments and removes duplicate shortcuts',
 test('attendance table shows portraits and roll numbers with four direct choices per student',()=>{const x=setup(),html=x.api.attendanceTable([{membership_id:'s1',name:'Ayesha Khan',roll_number:'801',photo:'https://example.invalid/photo.jpg'},{membership_id:'s2',name:'Arjun Mehta',roll_number:'802'}],[{student_membership_id:'s1',attendance_status:'late'}]);assert.match(html,/<table class="ta-register"/);assert.equal((html.match(/type="radio"/g)||[]).length,8);assert.equal((html.match(/name="attendance-s1"/g)||[]).length,4);assert.equal((html.match(/ checked/g)||[]).length,1);assert.match(html,/value="late"[^>]*checked/);assert.match(html,/801/);assert.match(html,/<img src="https:\/\/example.invalid\/photo.jpg"/);assert.doesNotMatch(html,/<select/);});
 test('attendance blocks incomplete marks and submits only roster identities',()=>{const x=setup(),students=[{membership_id:'s1'},{membership_id:'s2'}],form={querySelectorAll:()=>[{dataset:{student:'s1'},value:'present'}]};assert.throws(()=>x.api.attendanceRecords(form,students),/every student/);form.querySelectorAll=()=>[{dataset:{student:'s1'},value:'absent'},{dataset:{student:'s2'},value:'late'},{dataset:{student:'outside'},value:'present'}];const records=x.api.attendanceRecords(form,students);assert.deepEqual(JSON.parse(JSON.stringify(records)),[{student_membership_id:'s1',status:'absent'},{student_membership_id:'s2',status:'late'}]);});
 test('attendance names and image URLs cannot insert markup or executable photo URLs',()=>{const html=setup().api.attendanceTable([{membership_id:'s1',name:'<script>alert(1)</script>',roll_number:'<b>1</b>',photo:'javascript:alert(1)'}]);assert.doesNotMatch(html,/<script>|javascript:|<b>1<\/b>/);assert.match(html,/&lt;script&gt;/);});
-test('period badges show automatic schedule completion and live and pending labels',async()=>{const window={addEventListener(){}},document={body:{}};vm.runInNewContext(await fs.readFile(new URL('../teacher-reference.js',import.meta.url),'utf8'),{window,document,MutationObserver:class{observe(){}}});const badge=window.NOOR_TEACHER_REFERENCE.periodBadge;assert.equal(badge({schedule_status:'Finished'},null).label,'Complete');assert.equal(badge({schedule_status:'Finished',completed:true},null).label,'Complete');assert.equal(badge({schedule_status:'Scheduled now'},null).label,'Live');assert.equal(badge({schedule_status:'Upcoming'},null).label,'Pending');});
+test('period badges only show finished periods as complete if teaching started or completion was saved',async()=>{const window={addEventListener(){}},document={body:{}};vm.runInNewContext(await fs.readFile(new URL('../teacher-reference.js',import.meta.url),'utf8'),{window,document,MutationObserver:class{observe(){}}});const badge=window.NOOR_TEACHER_REFERENCE.periodBadge;assert.equal(badge({schedule_status:'Finished'},null).label,'Pending');assert.equal(badge({schedule_status:'Finished',progress_status:'ongoing'},null).label,'Complete');assert.equal(badge({schedule_status:'Finished',completed:true},null).label,'Complete');assert.equal(badge({schedule_status:'Scheduled now'},null).label,'Live');assert.equal(badge({schedule_status:'Upcoming'},null).label,'Pending');});
+
+test('teacher rows keep distinct states when the next period starts',async()=>{
+ const window={addEventListener(){}},document={addEventListener(){},body:{}};
+ const ctx={window,document,Intl,Date,setInterval(){},MutationObserver:class{observe(){}}};
+ for(const file of ['noor-dashboard-experience.js','teacher-reference.js']){
+  vm.runInNewContext(await fs.readFile(new URL('../'+file,import.meta.url),'utf8'),ctx);
+ }
+ const {periodBadge}=window.NOOR_TEACHER_REFERENCE;
+ const at=new Date('2026-12-02T04:15:00Z');
+ const first={id:'first',weekday:3,start_time:'09:00',end_time:'09:45'};
+ const second={...first,id:'second',start_time:'09:45',end_time:'10:30'};
+ const third={...first,id:'third',start_time:'10:30',end_time:'11:15'};
+ assert.equal(periodBadge(first,{status:'ongoing'},at).label,'Complete');
+ assert.equal(periodBadge(first,null,at).label,'Pending');
+ assert.equal(periodBadge(second,null,at).label,'Live');
+ assert.equal(periodBadge(third,null,at).label,'Pending');
+});
 
 test('teacher location persists and email changes stay pending confirmation',async()=>{
  const x=setup();const result=await x.api.saveProfile({full_name:'Teacher',email:'new@example.invalid',mobile_number:'9876543210',city_or_area:'Sangareddy',date_of_birth:'1998-04-05'});

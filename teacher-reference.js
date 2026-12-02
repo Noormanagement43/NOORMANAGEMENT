@@ -37,39 +37,29 @@ function checkinHTML(checkin,error){
  const saved=['present','late'].includes(checkin?.status),blocked=!!checkin&&!saved;
  return '<section class="nt-checkin-first" aria-label="Teacher check-in"><span class="nt-checkin-symbol" aria-hidden="true">'+(saved?'✓':'○')+'</span><div><h2>Teacher Check-in</h2><p>'+esc(error?'Check-in status could not load. Refresh before trying again.':saved?(checkin.status==='late'?'Late · Checked in':'Present · Checked in'):blocked?'Attendance marked '+checkin.status+'. Contact your principal for a correction.':'Start your day by marking your own attendance.')+'</p>'+(saved&&checkin.checked_in_at?'<small>'+esc(dateTime(checkin.checked_in_at))+'</small>':'')+'</div>'+(!saved&&!blocked?'<button type="button" class="nt-btn primary" id="ntCheckIn" '+(error?'disabled':'')+'>Check in ✓</button>':saved?'<span class="nt-checkin-saved">Saved ✓</span>':'')+'</section>';
 }
-function periodBadge(period,run,at){
- const started=run?.status==='ongoing'||period.progress_status==='ongoing';
- const experience=window.NOOR_DASHBOARD_EXPERIENCE;
- const state=experience
-  ? experience.periodState(period,new Map(run?[[period.id,run]]:[]),get().school?.timezone,at)
-  : run?.status==='done'||period.completed||period.progress_status==='completed'
-   ? 'Completed'
-   : period.schedule_status==='Finished'?'Awaiting update':period.schedule_status||(started?'In progress':'Scheduled');
- if(state==='Completed'||state==='Awaiting update'&&started)return{label:'Complete',tone:'complete'};
- if(state==='In progress'||state==='Scheduled now')return{label:'Live',tone:'current'};
- return{label:'Pending',tone:'pending'};
+function periodBadge(period,run){
+ if(['done','completed'].includes(run?.status)||period.completed||period.progress_status==='completed')return{label:'Complete',tone:'complete'};
+ if(run?.status==='ongoing'||period.progress_status==='ongoing')return{label:'Ongoing',tone:'current'};
+ return{label:'Upcoming',tone:'upcoming'};
 }
 function statusHTML(p,run){
- const badge=periodBadge(p,run),complete=badge.tone==='complete',active=badge.tone==='current';
- const controls='nt-period-actions-'+p.id;
- const topic=[p.lesson,p.topic].filter(Boolean).join(' · ');
+ const badge=periodBadge(p,run);
+ const today=window.NOOR_DASHBOARD_EXPERIENCE?.clock(get().school?.timezone).weekday;
+ const canStart=badge.tone==='upcoming'&&Number(p.weekday)===today;
  const icon=window.NOOR_UI_POLISH?.subjectGlyph(p.subject_name)||subjectIcon(p.subject_name);
- return '<article class="nt-period '+(complete?'complete':active?'ongoing':'pending')+'"><div class="nt-period-summary">'+
+ return '<article class="nt-period '+(badge.tone==='current'?'ongoing':badge.tone)+'"><div class="nt-period-summary">'+
  '<div class="nt-period-num"><b>Period '+esc(p.period_number)+'</b><small>'+esc(prettyTime(p.start_time))+' – '+esc(prettyTime(p.end_time))+'</small></div>'+
  '<span class="nt-subject-icon subject-'+subjectVisual(p.subject_name).tone+'" aria-hidden="true">'+icon+'</span>'+
  '<div class="nt-subject"><b>'+esc(p.subject_name)+'</b><small>'+(window.NOOR_CLASS_VISUALS?.label(p.class_label)||esc(p.class_label))+(p.room_label?' · '+esc(p.room_label):'')+'</small>'+
- (topic?'<span class="nt-period-topic">'+esc(topic)+'</span>':'')+'</div>'+
- '<span class="nt-period-badge '+badge.tone+'">'+badge.label+'</span>'+
- '<button type="button" class="nt-period-expand" data-toggle-period="'+esc(p.id)+'" aria-expanded="false" aria-controls="'+esc(controls)+'" aria-label="Actions for Period '+esc(p.period_number)+'">'+(window.NOOR_UI_POLISH?.icon('chevron')||'⌄')+'</button></div>'+
- '<div class="nt-period-actions" id="'+esc(controls)+'" hidden>'+
- (!complete?'<button type="button" class="nt-btn small np-progress-button" '+(active?'':'hidden ')+((run?.status==='ongoing'||p.progress_status==='ongoing')?'data-complete-period':'data-start-period')+'="'+esc(p.id)+'">'+((run?.status==='ongoing'||p.progress_status==='ongoing')?'Mark Complete':'Start period')+'</button>':'')+
- '<button type="button" class="nt-btn small" data-edit-period="'+esc(p.id)+'">Edit period</button>'+
- (p.schedule_status?'<button type="button" class="nt-btn small" data-daily-period="'+esc(p.id)+'">Chapter / Topic</button>':'')+'</div></article>';
+ (p.lesson||p.topic?'<span class="nt-period-topic">'+esc([p.lesson,p.topic].filter(Boolean).join(' · '))+'</span>':'')+'</div>'+
+ '<div class="nt-period-status"><span class="nt-period-badge '+badge.tone+'">'+badge.label+'</span>'+
+ (canStart?'<button type="button" class="nt-period-start" data-start-period="'+esc(p.id)+'">Start period</button>':'')+
+ '</div></div></article>';
 }
 function periodSlotsHTML(periods,runs,defaults=[]){
  const max=Math.max(8,...defaults.map(p=>Number(p.period_number)||0),...periods.map(p=>Number(p.period_number)||0));
  const slots=Array.from({length:max},(_,i)=>periods.find(p=>Number(p.period_number)===i+1)||{period_number:i+1});
- const list=slots.map(p=>{if(p.id)return statusHTML(p,runs.get(p.id));const slot=defaults.find(d=>Number(d.period_number)===p.period_number);return '<article class="nt-period pending"><div class="nt-period-summary nt-period-unset"><div class="nt-period-num"><b>Period '+p.period_number+'</b>'+(slot?'<small>'+esc(prettyTime(slot.start_time))+' – '+esc(prettyTime(slot.end_time))+'</small>':'')+'</div><div class="nt-subject"><small>Not set</small></div><button class="nt-btn small" type="button" data-add-period="'+p.period_number+'">+ Set Period</button></div></article>';}).join('');
+ const list=slots.map(p=>{if(p.id)return statusHTML(p,runs.get(p.id));const slot=defaults.find(d=>Number(d.period_number)===p.period_number);return '<article class="nt-period pending"><div class="nt-period-summary nt-period-unset"><div class="nt-period-num"><b>Period '+p.period_number+'</b>'+(slot?'<small>'+esc(prettyTime(slot.start_time))+' – '+esc(prettyTime(slot.end_time))+'</small>':'')+'</div><div class="nt-subject"><small>Not set</small></div></div></article>';}).join('');
  const progress=100*slots.filter(p=>p.id&&periodBadge(p,runs.get(p.id)).tone==='complete').length/max;
  return '<div class="np-period-flow" style="--np-progress:'+progress.toFixed(1)+'%">'+list+'</div>';
 }
@@ -194,9 +184,6 @@ async function render(){
 }
 function onClick(e){
  const b=e.target.closest('button');if(!b||!b.closest('.noor-t4'))return;
- if(b.dataset.togglePeriod){const panel=document.getElementById(b.getAttribute('aria-controls'));if(panel){panel.hidden=!panel.hidden;b.setAttribute('aria-expanded',String(!panel.hidden));}return;}
-  if(b.dataset.addPeriod){window.NOOR_SHARED_TIMETABLE.openEditor(null,{period_number:Number(b.dataset.addPeriod)});return;}
- if(b.dataset.dailyPeriod){window.NOOR_SHARED_TIMETABLE.openDaily(current.periods.find(p=>p.id===b.dataset.dailyPeriod));return;}
  if(b.dataset.action==='learning-hub'){
   document.getElementById('ntLearningChoice')?.remove();
   const dlg=document.createElement('dialog');dlg.id='ntLearningChoice';dlg.className='nt-learning-choice';
@@ -210,29 +197,36 @@ function onClick(e){
  if(b.id==='ntChangePhoto'){$('#ntHiddenPhoto')?.click();return}
  if(b.id==='ntEditTimetable'){showPeriodEditor(null);return}
  if(b.dataset.editPeriod){const ownPeriod=current?.periods.find(x=>x.id===b.dataset.editPeriod);if(ownPeriod)showPeriodEditor(ownPeriod);return}
- if(b.dataset.startPeriod){updateRun(b.dataset.startPeriod,'ongoing',b);return}
- if(b.dataset.completePeriod){updateRun(b.dataset.completePeriod,'done',b);return}
+ if(b.dataset.startPeriod){startPeriod(b.dataset.startPeriod,b);return}
  if(b.id==='ntCheckIn'){checkIn(b);return}
  if(b.id==='ntTogglePlanner'){const p=document.getElementById('ntTeacherPlanners');if(p)p.style.display=p.style.display==='none'?'block':'none';return}
  if(b.id==='ntNewTaskBtn'){showNewTaskModal();return}
  if(b.dataset.toggleTask){toggleTaskStatus(b.dataset.toggleTask,b);return}
 }
-async function updateRun(periodId,status,b){
- const app=get(),p=current?.periods.find(x=>x.id===periodId&&Number(x.weekday)===window.NOOR_DASHBOARD_EXPERIENCE.clock(app.school?.timezone).weekday);
- if(!p||p.approval_status!=='approved')return notify('Only today’s approved timetable periods can be marked.','error');
- const state=window.NOOR_DASHBOARD_EXPERIENCE.teacherPeriodState(p,new Map((current.runs||[]).map(r=>[r.period_id,r])),app.school?.timezone);if(state!=='Live')return notify('This period is not available for a progress update.','error');
- b.disabled=true;
+async function startPeriod(periodId,button){
+ const app=get();
+ const weekday=window.NOOR_DASHBOARD_EXPERIENCE.clock(app.school?.timezone).weekday;
+ const period=current?.periods.find(row=>row.id===periodId&&Number(row.weekday)===weekday);
+ const record=current?.runs.find(run=>run.period_id===periodId);
+ if(!period||period.approval_status!=='approved'||periodBadge(period,record).tone!=='upcoming'){
+  await render();
+  return;
+ }
+ button.disabled=true;
  try{
- if(window.NOOR_SHARED_TIMETABLE?.current()){await window.NOOR_SHARED_TIMETABLE.setProgress(p,status==='done'?'completed':'ongoing');notify(status==='done'?'Period finished for today.':'Period in progress.');await render();return;}
- const record=current.runs.find(x=>x.period_id===periodId);
- if(record?.status==='done')return;
- const now=new Date().toISOString();
- const row={school_id:app.schoolId,teacher_id:app.user.id,period_id:periodId,class_date:today(),status,started_at:now,finished_at:status==='done'?now:null};
- const r=record?await app.db.from('noor_teacher_period_runs').update({status,finished_at:status==='done'?now:null}).eq('school_id',app.schoolId).eq('teacher_id',app.user.id).eq('id',record.id):
- await app.db.from('noor_teacher_period_runs').insert(row);
- if(r.error)throw r.error;notify(status==='done'?'✓ Period completed for today.':'Class started for today.');
- await render();
- }catch(err){notify(err.message||'Could not record class.','error')}finally{b.disabled=false}
+  if(window.NOOR_SHARED_TIMETABLE?.current()){
+   await window.NOOR_SHARED_TIMETABLE.setProgress(period,'ongoing');
+  }else{
+   const started_at=new Date().toISOString();
+   const {error}=await app.db.from('noor_teacher_period_runs').insert({
+    school_id:app.schoolId,teacher_id:app.user.id,period_id:periodId,class_date:today(),status:'ongoing',started_at
+   });
+   if(error)throw error;
+  }
+  notify('Period started.');
+  await render();
+ }catch(error){notify(error.message||'Could not start the period.','error');}
+ finally{button.disabled=false;}
 }
 async function checkIn(b){
  const a=get();b.disabled=true;
@@ -385,7 +379,6 @@ window.addEventListener('noor:period-clock',()=>{
  const focus=root().querySelector('.noor-current-card'),runs=new Map((current.runs||[]).map(r=>[r.period_id,r]));
  if(focus)focus.outerHTML=window.NOOR_DASHBOARD_EXPERIENCE.teacherFocus(current.periods||[],runs,get().school?.timezone);
  const livePeriod=window.NOOR_DASHBOARD_EXPERIENCE.runningPeriods(current.periods||[],runs,get().school?.timezone)[0],status=root().querySelector('#ntCurrentPeriodStatus');if(status){status.querySelector('b').textContent=livePeriod?'Period '+livePeriod.period_number+' · '+livePeriod.subject_name:'No current period';status.querySelector('small').textContent=livePeriod?livePeriod.class_label+' · '+prettyTime(livePeriod.start_time):'Open your timetable to review the full schedule.';}
- root().querySelectorAll('[data-toggle-period]').forEach(button=>{const period=current.periods?.find(p=>p.id===button.dataset.togglePeriod&&Number(p.weekday)===window.NOOR_DASHBOARD_EXPERIENCE.clock(get().school?.timezone).weekday);if(!period)return;const badge=periodBadge(period,runs.get(period.id)),article=button.closest('.nt-period'),label=article?.querySelector('.nt-period-badge');if(label){label.textContent=badge.label;label.className='nt-period-badge '+badge.tone;}if(article){article.className='nt-period '+(badge.tone==='complete'?'complete':badge.tone==='current'?'ongoing':'pending');const action=article.querySelector('.np-progress-button');if(action){if(badge.tone==='complete')action.remove();else{action.hidden=badge.tone!=='current';delete action.dataset.startPeriod;delete action.dataset.completePeriod;const finish=period.progress_status==='ongoing'||runs.get(period.id)?.status==='ongoing';action.dataset[finish?'completePeriod':'startPeriod']=period.id;action.textContent=finish?'Mark Complete':'Start period';}}}});
 });
 function setLive(){
  const a=get(),identity=a.user?.id+':'+a.schoolId;

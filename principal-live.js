@@ -514,7 +514,7 @@ function aggregate(students,sessions,records,day){
   const latest=new Map();
   for(const rec of records){
     const s=sm.get(rec.session_id);
-    if(!s||['cancelled','canceled'].includes(String(s.status||'').toLowerCase())||s.attendance_date!==day||!['present','late','absent','leave','excused'].includes(String(rec.status||'').toLowerCase()))continue;
+    if(!s||!['submitted','completed'].includes(String(s.status||'').toLowerCase())||s.attendance_date!==day||!['present','late','absent'].includes(String(rec.status||'').toLowerCase()))continue;
     const key=String(rec.student_id);
     const old=latest.get(key);
     if(!old||String(rec.updated_at||rec.marked_at)>String(old.updated_at||old.marked_at))latest.set(key,{...rec,status:String(rec.status||'').toLowerCase()});

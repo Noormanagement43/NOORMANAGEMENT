@@ -44,3 +44,10 @@ test('existing large profile portraits and photo editing remain untouched',async
   assert.match(principal,/class="pd-photo"/);
   assert.match(student,/class="sp-avatar"/);
 });
+
+test('principal attendance reads the real class_sessions academic_group_id schema',async()=>{
+  const code=await source('noor-principal-data.js');
+  assert.match(code,/select\('id,starts_at,session_status,academic_group_id'\)/);
+  assert.match(code,/gs\.get\(s\.academic_group_id\)/);
+  assert.doesNotMatch(code,/select\([^']*class_id[^']*\)\.eq\('institution_id',sid\)\.gte\('starts_at'/);
+});

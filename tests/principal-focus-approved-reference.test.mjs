@@ -27,7 +27,7 @@ test('approved Running now card renders real teachers, large portraits, sections
  assert.match(actual,/Class 7 B/);
  assert.match(actual,/Period 1/);
  assert.match(actual,/Period 3/);
- assert.match(actual,/10:15 – 11:15/);
+ assert.match(actual,/10:15 AM – 11:15 AM/);
  assert.match(actual,/class="pd-running-photo"/);
  assert.match(actual,/src="https:\/\/abc\.supabase\.co\/storage\/v1\/object\/sign\//);
  assert.match(actual,/data-view-teacher="teacher1"/);

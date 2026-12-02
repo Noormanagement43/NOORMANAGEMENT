@@ -171,9 +171,15 @@ html[data-noor-mode=dark] #workspace #view-overview .noor-t4 .nt-period-summary 
 
 #workspace #view-overview .noor-t4 .nt-period-summary:has(.nt-period-status){
  grid-template-columns:102px 32px minmax(0,1fr) auto;
+ grid-template-areas:"timing icon subject status";
+}
+#workspace #view-overview .noor-t4 .nt-period-summary>.nt-period-num{grid-area:timing}
+#workspace #view-overview .noor-t4 .nt-period-summary>.nt-subject-icon{grid-area:icon}
+#workspace #view-overview .noor-t4 .nt-period-summary>.nt-subject{
+ grid-area:subject;overflow-wrap:break-word;
 }
 #workspace #view-overview .noor-t4 .nt-period-status{
- display:grid;justify-items:end;gap:4px;
+ grid-area:status;display:grid;justify-items:end;gap:4px;
 }
 #workspace #view-overview .noor-t4 .nt-period-start{
  min-height:32px;padding:3px 7px;border:1px solid var(--line,#ead8de);
@@ -184,10 +190,13 @@ html[data-noor-mode=dark] #workspace #view-overview .noor-t4 .nt-period-summary 
 #workspace #view-overview .noor-t4 .nt-period:before{left:-23px!important;top:20px!important}
 @media(max-width:760px){
  #workspace #view-overview .noor-t4 .nt-period-summary:has(.nt-period-status){
-  grid-template-columns:minmax(48px,.75fr) 22px minmax(0,1fr) auto;gap:5px;
+  grid-template-columns:24px minmax(0,1fr) auto;
+  grid-template-areas:"timing timing status" "icon subject status";
+  gap:5px 7px;min-height:0;padding:9px;
  }
  #workspace #view-overview .noor-t4 .nt-period-summary>.nt-subject-icon{
-  display:grid!important;width:22px!important;height:26px!important;
+  display:grid!important;width:24px!important;height:26px!important;
  }
  #workspace #view-overview .noor-t4 .nt-subject-icon .np-icon{width:16px;height:16px}
+ #workspace #view-overview .noor-t4 .nt-period:before{display:grid!important}
 }

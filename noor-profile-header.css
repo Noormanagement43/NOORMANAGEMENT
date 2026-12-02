@@ -86,14 +86,13 @@ body.noor-principal-mode #workspace #sidebar .brand .nmark, #workspace #sidebar 
 #workspace #sidebar .schoolbadge .school-logo img{width:100%!important;height:100%!important;object-fit:contain!important;}
 @media(max-width:760px){#workspace #sidebar .brand .nmark{width:58px!important;height:58px!important;min-width:58px!important;max-width:58px!important;}#workspace #sidebar .schoolbadge .school-logo{width:52px!important;height:52px!important;min-width:52px!important;}}
 
-/* Uploaded school logo inside the Principal profile identity is readable at dashboard scale. */
-#workspace #noor-principal .pd-profile-heading .noor-identity-school{display:flex;align-items:center;gap:10px;min-width:0;}
-#workspace #noor-principal .pd-profile-heading .noor-identity-school img,#workspace #noor-principal .pd-profile-heading .noor-school-initial{width:54px;height:54px;min-width:54px;object-fit:contain;border-radius:10px;}
-
 /* White-label logo: enforce a legible frame in the real sidebar brand and Principal identity. */
 #workspace #sidebar .brand{display:flex!important;align-items:center!important;gap:12px!important;min-width:0!important}
 #workspace #sidebar .brand img.nmark{display:block!important;width:76px!important;height:76px!important;min-width:76px!important;max-width:76px!important;flex:0 0 76px!important;object-fit:contain!important;padding:2px!important}
 #workspace #sidebar .brand>div{min-width:0!important}
-#workspace #noor-principal .pd-profile-heading .noor-identity-school{display:flex!important;align-items:center!important;gap:12px!important;margin:0 0 12px!important;font-weight:750!important;font-size:16px!important;line-height:1.35!important}
-#workspace #noor-principal .pd-profile-heading .noor-identity-school img{display:block!important;width:68px!important;height:68px!important;min-width:68px!important;max-width:68px!important;object-fit:contain!important;padding:3px!important;border:1px solid var(--line,#ead8df)!important;border-radius:12px!important;background:var(--paper,#fff)!important}
-@media(max-width:760px){#workspace #sidebar .brand img.nmark{width:64px!important;height:64px!important;min-width:64px!important;flex-basis:64px!important}#workspace #noor-principal .pd-profile-heading .noor-identity-school img{width:60px!important;height:60px!important;min-width:60px!important}}
+#workspace #noor-principal .pd-profile-heading .noor-identity-school{display:flex!important;align-items:center!important;gap:8px!important;margin:0 0 8px!important;font-weight:750!important;overflow-wrap:anywhere;font-size:16px!important;line-height:1.35!important}
+#workspace #noor-principal .pd-profile-heading .noor-identity-school img{display:block!important;width:78px!important;height:78px!important;flex:0 0 78px;object-fit:contain!important;padding:2px!important;border:1px solid var(--line,#ead8df)!important;border-radius:12px!important;background:var(--paper,#fff)!important}
+@media(max-width:760px){#workspace #sidebar .brand img.nmark{width:64px!important;height:64px!important;min-width:64px!important;flex-basis:64px!important}#workspace #noor-principal .pd-profile-heading .noor-identity-school img{width:68px!important;height:68px!important;flex-basis:68px}}
+
+#workspace #noor-principal .pd-profile-heading .noor-identity-time{display:block;margin-bottom:8px}
+#workspace #noor-principal .pd-profile-heading h2{overflow-wrap:anywhere}

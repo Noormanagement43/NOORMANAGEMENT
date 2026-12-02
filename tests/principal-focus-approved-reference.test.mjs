@@ -83,3 +83,45 @@ test('principal focus uses actual live data, all colours follow selected NOOR th
  assert.match(css,/var\(--pd-ref-soft/);
  assert.match(index,/noor-principal-focus\.css/);
 });
+
+test('secondary attendance includes all configured classes 6–10 and scales for full sections',()=>{
+ const classes=Array.from({length:5},(_,i)=>({id:'c'+i,name:'Class '+(i+6)}));
+ const sections=classes.flatMap(c=>['a','b'].map(letter=>({id:c.id+letter,class_id:c.id,name:'Section '+letter})));
+ const students=Array.from({length:29},(_,i)=>({id:'s'+i,class_id:'c0',section_id:'c0a'}));
+ const sessions=[{id:'submitted',attendance_date:'2026-12-02',status:'submitted'}];
+ const records=students.map(s=>({session_id:'submitted',student_id:s.id,status:'present'}));
+ const html=visual().secondary(classes,sections,students,sessions,records,'2026-12-02');
+ for(const c of classes)assert.ok(html.includes('>'+c.name+'</text>'));
+ assert.equal((html.match(/>A<\/text>/g)||[]).length,5);
+ assert.equal((html.match(/>B<\/text>/g)||[]).length,5);
+ assert.match(html,/height="110\.2"/);
+ assert.match(html,/Present: 29 \/ 29/);
+});
+
+test('principal refresh accepts an unset secondary class preference and renders one school logo',async()=>{
+ const nodes=new Map();
+ const root={classList:{contains:()=>true},querySelector(selector){
+  if(!nodes.has(selector))nodes.set(selector,{dataset:{},setAttribute(){}});
+  return nodes.get(selector);
+ },querySelectorAll:()=>[]};
+ const window={
+  addEventListener(){},
+  NOOR_AI_APP:{
+   user:{id:'u'},schoolId:'s',
+   profile:{role:'principal',status:'active',school_id:'s'},
+   school:{verification_status:'verified',account_status:'active',is_active:true,logo_url:'https://example.test/logo.png'},
+   db:{from:()=>({select(){return this;},eq(){return this;},order(){return this;},limit:async()=>({data:[]})})}
+  },
+  NOOR_PRINCIPAL_DATA:{current:()=>true,load:async()=>{
+   const keys=['students','teachers','staff','periods','runs','sessions','classes','sections','records','events','notices','tasks','lessons'];
+   return {...Object.fromEntries(keys.map(key=>[key,{data:[],error:null}])),secondaryClassIds:null};
+  }},
+  NOOR_PRINCIPAL_REFERENCE:visual(),
+  NOOR_DASHBOARD_EXPERIENCE:{brand:()=>'<img src="https://example.test/logo.png">',dateLine:()=>''}
+ };
+ runInNewContext(read('principal-live.js'),{window,document:{getElementById:()=>root},Intl,Date,console:{error(){}}});
+ await window.NOOR_PRINCIPAL_LIVE.refresh();
+ assert.match(nodes.get('#pd-status').textContent,/^Last updated:/);
+ assert.equal(nodes.get('#pd-errors').innerHTML,'');
+ assert.equal((nodes.get('#pd-profile').innerHTML.match(/logo\.png/g)||[]).length,1);
+});

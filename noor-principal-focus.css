@@ -11,7 +11,7 @@
 #workspace #noor-principal .pd-secondary-legend{gap:12px;flex-wrap:wrap;justify-content:flex-end}
 #workspace #noor-principal .pd-secondary-legend i{width:21px;height:14px;border-radius:4px}
 #workspace #noor-principal .pd-secondary-scroll{margin-top:6px;padding-bottom:1px;scrollbar-width:thin;scrollbar-color:var(--pd-ref-border,var(--rose-line)) transparent}
-#workspace #noor-principal .pd-secondary-svg{display:block;width:100%;min-width:650px;height:auto;max-height:325px}
+#workspace #noor-principal .pd-secondary-svg{display:block;width:100%;min-width:var(--pd-secondary-min-width,300px);height:auto;max-height:325px}
 #workspace #noor-principal .pd-secondary-summary{background:var(--pd-ref-soft,var(--rose-soft))!important;border:1px solid var(--pd-ref-border,var(--line));color:var(--pd-ref-ink,var(--ink))!important;border-radius:12px;padding:12px 10px;font:750 clamp(14px,1.3vw,19px)/1.3 Inter,system-ui,sans-serif!important;margin-top:8px}
 #workspace #noor-principal .pd-secondary-card .pd-muted{color:var(--muted)!important;font-size:12px;line-height:1.5}
 #workspace #noor-principal .pd-running-card{display:flex;flex-direction:column;background:linear-gradient(140deg,var(--paper) 35%,var(--pd-ref-soft,var(--rose-soft)) 220%)!important}

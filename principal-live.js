@@ -514,7 +514,7 @@ function aggregate(students,sessions,records,day){
   const latest=new Map();
   for(const rec of records){
     const s=sm.get(rec.session_id);
-    if(!s||!['submitted','completed'].includes(String(s.status||'').toLowerCase())||s.attendance_date!==day||!['present','late','absent'].includes(String(rec.status||'').toLowerCase()))continue;
+    if(!s||['cancelled','canceled'].includes(String(s.status||'').toLowerCase())||s.attendance_date!==day||!['present','late','absent','leave','excused'].includes(String(rec.status||'').toLowerCase()))continue;
     const key=String(rec.student_id);
     const old=latest.get(key);
     if(!old||String(rec.updated_at||rec.marked_at)>String(old.updated_at||old.marked_at))latest.set(key,{...rec,status:String(rec.status||'').toLowerCase()});
@@ -630,7 +630,7 @@ async function refresh(){
 
     q('#pd-profile').innerHTML=`<div class="pd-photo" aria-label="Profile photo">${p.avatar_url?`<img src="${e(p.avatar_url)}" alt="${e(p.full_name)}">`:`<span>${e((p.full_name||'P').split(' ').map(x=>x[0]).slice(0,2).join(''))}</span>`}</div>
       <div class="pd-profile-info">
-        <div class="pd-profile-heading">${experience.brand()}${experience.dateLine()}<h2>${e(p.full_name||leadershipLabel)}</h2>
+        <div class="pd-profile-heading">${experience.brand()}${experience.dateLine()}${school?.logo_url?`<div class="noor-identity-school"><img src="${e(school.logo_url)}" alt="${e(school.name||'School')} logo"><span>${e(school.name||'School')}</span></div>`:''}<h2>${e(p.full_name||leadershipLabel)}</h2>
         <b>${e(leadershipLabel)} · School Leadership</b></div>
         <p>▥ ${e(school?.name||'School')}</p>
         <p>⌖ ${e(p.city_or_area||a().user?.user_metadata?.noor_contact?.location||school?.address||'Not added')}</p>

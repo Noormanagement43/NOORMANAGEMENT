@@ -73,7 +73,7 @@ function running(periods,teachers,classes,sections,runs,photos={}){
  if(!periods.length)return '<p class="pd-empty pd-running-empty">No periods are running right now. Only current school-time periods appear here.</p>';
  const teacherMap=new Map(teachers.map(t=>[t.id,t]));
  const classMap=new Map(classes.map(c=>[c.id,c.name])),sectionMap=new Map(sections.map(s=>[s.id,s.name]));
- const cleanTime=value=>/^\d{2}:\d{2}/.test(String(value||''))?String(value).slice(0,5):'—';
+ const cleanTime=value=>{const m=String(value||'').match(/^(\d{1,2}):(\d{2})/);if(!m)return '—';const h=Number(m[1]);if(h>23||Number(m[2])>59)return '—';return (h%12||12)+':'+m[2]+' '+(h>=12?'PM':'AM');};
  return '<div class="pd-running-list" role="list" aria-label="Current periods">'+periods.map(p=>{
   const teacher=teacherMap.get(p.teacher_id),name=String(teacher?.full_name||p.teacher_name||'School teacher');
   const rawParts=String(p.class_label||'').split(' · '),cl=classMap.get(p.class_id)||rawParts[0]||'Class not set';

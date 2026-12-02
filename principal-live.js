@@ -514,10 +514,10 @@ function aggregate(students,sessions,records,day){
   const latest=new Map();
   for(const rec of records){
     const s=sm.get(rec.session_id);
-    if(!s||s.status!=='submitted'||s.attendance_date!==day||!['present','late','absent'].includes(rec.status))continue;
-    const key=rec.student_id;
+    if(!s||!['submitted','completed'].includes(String(s.status||'').toLowerCase())||s.attendance_date!==day||!['present','late','absent'].includes(String(rec.status||'').toLowerCase()))continue;
+    const key=String(rec.student_id);
     const old=latest.get(key);
-    if(!old||String(rec.updated_at||rec.marked_at)>String(old.updated_at||old.marked_at))latest.set(key,rec);
+    if(!old||String(rec.updated_at||rec.marked_at)>String(old.updated_at||old.marked_at))latest.set(key,{...rec,status:String(rec.status||'').toLowerCase()});
   }
   const roster=new Set(students.map(s=>s.id));
   const marks=[...latest.values()].filter(x=>roster.has(x.student_id));
@@ -546,7 +546,7 @@ async function refresh(){
     const canonical=window.NOOR_PRINCIPAL_DATA?.current();
     const settings=canonical?{data:{timezone:ctx.school?.timezone}}:await db.from('school_settings').select('timezone').eq('school_id',sid).maybeSingle();
     const pref=canonical?{data:null}:await db.from('noor_principal_dashboard_settings').select('insight').eq('school_id',sid).maybeSingle();
-    if(pref.error)throw pref.error;
+    if(pref?.error)throw pref.error;
     if(canonical)await window.NOOR_DASHBOARD_CHARTS?.load(db,sid);
 
     // Check dynamic quotes
@@ -564,7 +564,7 @@ async function refresh(){
       paintInsight();
     }
 
-    const d=clock(settings.data?.timezone||'Asia/Kolkata');
+    const d=clock(settings?.data?.timezone||'Asia/Kolkata');
     const start=new Date(d.day+'T00:00:00Z');start.setUTCDate(start.getUTCDate()-6);
     const from=start.toISOString().slice(0,10);
 
@@ -601,7 +601,7 @@ async function refresh(){
     if(a().schoolId!==sid||a().user?.id!==uid||!permitted())return;
     snapshot={sid,uid,students:rows('students'),teachers:rows('teachers'),classes:rows('classes'),sections:rows('sections'),records:rows('records'),sessions:rows('sessions'),day:d.day,periods:rows('periods'),teacherNames:Object.fromEntries(rows('teachers').map(t=>[t.id,t.full_name]))};
     const students=rows('students'),classes=rows('classes').sort((a,b)=>classNumber(a)-classNumber(b)),sections=rows('sections'),sessions=rows('sessions'),records=rows('records'),teachers=rows('teachers'),teacherMap=new Map(teachers.map(t=>[t.id,t.full_name])),runs=new Map(rows('runs').map(x=>[x.period_id,x]));
-    const today=aggregate(students,sessions,records,d.day),attError=res.students.error||res.sessions.error||res.records.error;
+    const today=aggregate(students,sessions,records,d.day),attError=res.students?.error||res.sessions?.error||res.records?.error;
     let total=0,present=0;
     for(let i=0;i<7;i++){
       const dt=new Date(from+'T00:00:00Z');dt.setUTCDate(dt.getUTCDate()+i);
@@ -619,9 +619,9 @@ async function refresh(){
 
     // Pastel KPI Metrics
     q('#pd-kpis').innerHTML=metric('Students Present Today',attError?'—':`${today.marked?today.present:'—'} <em>/ ${today.total}</em>`,today.marked?`${today.marked} marked · ${today.total-today.marked} unmarked`:'Attendance not submitted','#8e4359',!attError&&today.marked?percent(today.present,today.total):null)+
-      metric('Teachers Present Today',res.teachers.error?'—':res.staff.error?`— <em>/ ${teachers.length}</em>`:`${rows('staff').length?staffPresent:'—'} <em>/ ${teachers.length}</em>`,res.staff.unavailable?'Staff check-in not configured':'Verified staff check-ins today','#8a633d',!res.staff.error&&teachers.length?percent(staffPresent,teachers.length):null)+
+      metric('Teachers Present Today',res.teachers?.error?'—':res.staff?.error?`— <em>/ ${teachers.length}</em>`:`${rows('staff').length?staffPresent:'—'} <em>/ ${teachers.length}</em>`,res.staff?.unavailable?'Staff check-in not configured':'Verified staff check-ins today','#8a633d',!res.staff?.error&&teachers.length?percent(staffPresent,teachers.length):null)+
       metric('Overall Attendance',attError||!total?'—':percent(present,total)+'%','Last 7 days · submitted marks','#3d795b',null)+
-      metric('Current Periods',res.periods.error||res.runs.error?'—':active,'Within scheduled time · completed periods excluded','#3e6b82',null);
+      metric('Current Periods',res.periods?.error||res.runs?.error?'—':active,'Within scheduled time · completed periods excluded','#3e6b82',null);
 
     const p=a().profile||{},school=a().school||{},h=Number(d.time.slice(0,2)),experience=window.NOOR_DASHBOARD_EXPERIENCE||{greeting:name=>'Welcome, '+String(name||'Principal'),brand:()=>'',dateLine:()=>''};
     const leadershipLabel=p.role==='manager'?'Manager':p.role==='owner'?'School Owner':'Principal';
@@ -641,11 +641,11 @@ async function refresh(){
 
 
     // Primary Classes
-    q('#pd-classes').innerHTML=res.classes.error||res.sections.error||attError?empty('Class attendance could not be loaded.'):`<div class="pd-class-grid">${classes.filter(c=>classNumber(c)>=1&&classNumber(c)<=5).map((c,i)=>`<article class="pd-class c${i%5}"><h3>${e(c.name)} <span>♙</span></h3>${sections.filter(s=>s.class_id===c.id).map(s=>{const group=students.filter(p=>p.class_id===c.id&&p.section_id===s.id),m=aggregate(group,sessions,records,d.day);return `<button data-route="attendance"><span>${e(/^section/i.test(s.name)?s.name:'Section '+s.name)}</span><strong>${m.marked?m.present:'—'} / ${m.total}</strong></button><small>${m.marked?m.marked+' marked':'Not marked'}</small>`}).join('')||empty('Add sections')}</article>`).join('')}</div>`;
+    q('#pd-classes').innerHTML=res.classes?.error||res.sections?.error||attError?empty('Class attendance could not be loaded.'):`<div class="pd-class-grid">${classes.filter(c=>classNumber(c)>=1&&classNumber(c)<=5).map((c,i)=>`<article class="pd-class c${i%5}"><h3>${e(c.name)} <span>♙</span></h3>${sections.filter(s=>s.class_id===c.id).map(s=>{const group=students.filter(p=>p.class_id===c.id&&p.section_id===s.id),m=aggregate(group,sessions,records,d.day);return `<button data-route="attendance"><span>${e(/^section/i.test(s.name)?s.name:'Section '+s.name)}</span><strong>${m.marked?m.present:'—'} / ${m.total}</strong></button><small>${m.marked?m.marked+' marked':'Not marked'}</small>`}).join('')||empty('Add sections')}</article>`).join('')}</div>`;
     if(!classes.some(c=>classNumber(c)>=1&&classNumber(c)<=5))q('#pd-classes').innerHTML=empty('No primary classes yet. Use + Class button above to create Classes 1–5 and sections.');
 
     // Secondary Trend
-    q('#pd-trend').innerHTML=attError||res.sections.error||res.classes.error?empty('Attendance could not be loaded.'):graph(classes,sections,students,sessions,records,d.day,canonical?res.secondaryClassIds:null);
+    q('#pd-trend').innerHTML=attError||res.sections.error||res.classes?.error?empty('Attendance could not be loaded.'):graph(classes,sections,students,sessions,records,d.day,canonical?res.secondaryClassIds:null);
 
     // The cards represent actual current school-time schedules, never invented staff.
     const periodError=res.periods.error||(!canonical&&(res.runs.error||res.teachers.error));
@@ -655,7 +655,8 @@ async function refresh(){
     const liveBadge=q('#pd-running-live');
     liveBadge.dataset.live=String(!periodError&&runningPeriods.length>0);
     liveBadge.textContent=periodError?'Unavailable':runningPeriods.length?'● Live':'No active period';
-    const windows=[...new Set(runningPeriods.map(p=>String(p.start_time||'').slice(0,5)+' – '+String(p.end_time||'').slice(0,5)))];
+    const formatClock=value=>{const m=String(value||'').match(/^(\\d{1,2}):(\\d{2})/);if(!m)return '—';const h=Number(m[1]);return (h%12||12)+':'+m[2]+' '+(h>=12?'PM':'AM');};
+    const windows=[...new Set(runningPeriods.map(p=>formatClock(p.start_time)+' – '+formatClock(p.end_time)))];
     q('#pd-running-clock').textContent=windows.length===1?windows[0]+' · '+d.tz:'School time '+d.time+' · '+d.tz;
     q('#pd-periods').innerHTML=periodError?empty('Could not load current periods. Refresh to retry.'):
       window.NOOR_PRINCIPAL_REFERENCE.running(displayed,teachers,classes,sections,runs,photoUrls)+
@@ -673,8 +674,8 @@ async function refresh(){
       }catch{communicationRows.push({unavailable:true});}
     }
     paintCommunications();
-    q('#pd-tasks').innerHTML=res.tasks.error?empty('Tasks unavailable.'):rows('tasks').filter(x=>!['done','completed','cancelled'].includes(x.status)).slice(0,5).map(x=>`<button class="pd-item" data-route="school-tasks"><strong>${e(x.title)}</strong><small>${e(x.status)}${x.due_at?' · '+e(new Date(x.due_at).toLocaleDateString('en-IN',{timeZone:d.tz})):''}</small></button>`).join('')||empty('No pending tasks.');
-    q('#pd-lessons').innerHTML=res.lessons.error?empty('Lessons unavailable.'):rows('lessons').slice(0,5).map(x=>`<button class="pd-item" data-route="academic-monitoring"><strong>${e(teacherMap.get(x.teacher_id)||'Teacher')}</strong><p>${e(x.topic)}</p><small>${e(x.homework||'')}</small></button>`).join('')||empty('No lessons recorded today.');
+    q('#pd-tasks').innerHTML=res.tasks?.error?empty('Tasks unavailable.'):rows('tasks').filter(x=>!['done','completed','cancelled'].includes(x.status)).slice(0,5).map(x=>`<button class="pd-item" data-route="school-tasks"><strong>${e(x.title)}</strong><small>${e(x.status)}${x.due_at?' · '+e(new Date(x.due_at).toLocaleDateString('en-IN',{timeZone:d.tz})):''}</small></button>`).join('')||empty('No pending tasks.');
+    q('#pd-lessons').innerHTML=res.lessons?.error?empty('Lessons unavailable.'):rows('lessons').slice(0,5).map(x=>`<button class="pd-item" data-route="academic-monitoring"><strong>${e(teacherMap.get(x.teacher_id)||'Teacher')}</strong><p>${e(x.topic)}</p><small>${e(x.homework||'')}</small></button>`).join('')||empty('No lessons recorded today.');
 
     const errors=Object.entries(res).filter(([,v])=>v.error&&!v.unavailable).map(([k])=>k);
     q('#pd-errors').innerHTML=(errors.length?`<p class="pd-alert">Unable to load: ${e(errors.join(', '))}. Missing data has not been estimated.</p>`:'')+(res.staff.unavailable?'<p class="pd-muted">Staff check-ins are not configured yet. Scheduled periods do not confirm teacher attendance.</p>':'');

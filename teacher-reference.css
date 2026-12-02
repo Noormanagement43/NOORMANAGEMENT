@@ -369,3 +369,17 @@
 #workspace.noor-teacher-activated .noor-t4 .noor-teacher-live-tag{padding:8px 13px;border-radius:999px;flex:none}
 #workspace.noor-teacher-activated .noor-t4 .nt-period.ongoing:before{background:#239b54!important;box-shadow:0 0 0 2px #239b54!important}
 @media(max-width:700px){#workspace.noor-teacher-activated .noor-t4 #ntTeacherIdentity{grid-template-columns:clamp(78px,24vw,116px) minmax(0,1fr)!important;gap:10px!important;padding:12px!important}#workspace .noor-t4 #ntTeacherIdentity .nt-quote{grid-column:1/-1!important;grid-row:2!important;height:auto!important;padding:8px 12px!important}#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-reference{grid-template-columns:1fr;gap:9px}}
+
+/* Final approved teacher card: full-width attendance and distinct timeline states. */
+#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-reference{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:9px!important}
+#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-intro{display:flex!important;align-items:center;gap:9px;flex-wrap:wrap}
+#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-intro>b,#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-intro>small{display:none}
+#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-class-box{width:100%;box-sizing:border-box;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:10px}
+#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-class-info{grid-column:1;grid-row:1}
+#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-counts{grid-column:2;grid-row:1}
+#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-take{grid-column:3;grid-row:1}
+#workspace.noor-teacher-activated .noor-t4 .nt-period-badge.upcoming{background:color-mix(in srgb,var(--accent,#634b68) 10%,var(--surface,#fff))!important;color:var(--ink,#402637)!important;font-weight:650}
+#workspace.noor-teacher-activated .noor-t4 .nt-period-badge.current{background:#d6f5df!important;color:#176b35!important}
+#workspace.noor-teacher-activated .noor-t4 .nt-period-badge.current:before{content:"●";margin-right:5px;color:#16863d}
+@media(max-width:760px){#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-class-box{grid-template-columns:minmax(0,1fr) auto}#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-class-info{grid-column:1;grid-row:1}#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-take{grid-column:2;grid-row:1}#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-counts{grid-column:1/-1;grid-row:2}}
+@media(max-width:360px){#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-class-box{grid-template-columns:1fr}#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-take{grid-column:1;grid-row:3}}

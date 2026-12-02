@@ -20,6 +20,12 @@
   if(now.time>=end)return 'Awaiting update';
   return row.progress_status==='ongoing'||run?.status==='ongoing'?'In progress':'Scheduled now';
  }
+ function teacherPeriodState(row,runs=new Map(),timeZone,at){
+  const now=clock(timeZone,at),start=String(row.start_time||'').slice(0,5),end=String(row.end_time||'').slice(0,5);
+  if(Number(row.weekday)!==now.weekday||row.approval_status&&row.approval_status!=='approved'||row.block_type&&row.block_type!=='class'||!(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(end)&&start<end))return 'Scheduled';
+  const state=periodState(row,runs,timeZone,at);
+  return state==='In progress'||state==='Scheduled now'?'Live':state==='Awaiting update'?'Pending':state;
+ }
  function runningPeriods(rows=[],runs=new Map(),timeZone,at){
   return rows.filter(p=>['In progress','Scheduled now'].includes(periodState(p,runs,timeZone,at))).sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)));
  }
@@ -34,7 +40,7 @@
   return {period:running||today.find(p=>!completed(p)&&String(p.start_time).slice(0,5)>now.time)||null,live:!!running,total:today.length};
  }
  function teacherFocus(rows,runs,timeZone,at){
-  const p=runningPeriods(rows,runs,timeZone,at)[0];
+  const p=rows.filter(row=>teacherPeriodState(row,runs,timeZone,at)==='Live').sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)))[0];
   if(!p)return '<section class="noor-current-card noor-teacher-live-card" hidden aria-hidden="true"></section>';
   const topic=[p.lesson,p.topic].filter(Boolean).join(' · ');
   const format=t=>{const [h,m]=String(t).slice(0,5).split(':').map(Number);return ((h+11)%12+1)+':'+String(m).padStart(2,'0')+' '+(h<12?'AM':'PM');};
@@ -42,7 +48,7 @@
  }
  document.addEventListener('click',event=>{if(event.target.closest('[data-noor-day-schedule]'))window.NOOR_SHARED_TIMETABLE?.openDay();});
  function tick(){if(document.hidden)return;const a=app();if(!a.user||!a.schoolId)return;document.querySelectorAll('[data-noor-greeting]').forEach(el=>el.textContent=clock().greeting);document.querySelectorAll('[data-noor-clock]').forEach(el=>el.textContent=new Date().toLocaleString('en-IN',{timeZone:a.school?.timezone||'Asia/Kolkata',weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}));}
- window.NOOR_DASHBOARD_EXPERIENCE=Object.freeze({clock,greeting,dateLine,brand,currentPeriod,teacherFocus,periodState,runningPeriods,readerFocus});
+ window.NOOR_DASHBOARD_EXPERIENCE=Object.freeze({clock,greeting,dateLine,brand,currentPeriod,teacherFocus,teacherPeriodState,periodState,runningPeriods,readerFocus});
  setInterval(()=>{tick();if(!document.hidden&&app().user&&app().schoolId)window.dispatchEvent(new CustomEvent('noor:period-clock'));},15000);
- document.addEventListener('visibilitychange',tick);
+ document.addEventListener('visibilitychange',()=>{tick();if(!document.hidden&&app().user&&app().schoolId)window.dispatchEvent(new CustomEvent('noor:period-clock'));});
 })();

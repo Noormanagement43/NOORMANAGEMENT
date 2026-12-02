@@ -1,4 +1,6 @@
 html[data-noor-theme]{--pd-ref-accent:var(--berry);--pd-ref-soft:var(--rose-soft);--pd-ref-border:var(--rose-line);--pd-ref-gold:var(--gold);--pd-ref-ink:var(--ink)}
+/* Secondary Attendance chart follows the active NOOR palette, never a hard-coded green. */
+html[data-noor-theme] #workspace #noor-principal .pd-secondary-card{--pd-ref-accent:var(--ui-sidebar,var(--berry));--pd-ref-soft:var(--ui-soft,var(--rose-soft));--pd-ref-border:var(--ui-accent,var(--rose-line));--pd-ref-gold:var(--ui-kpi5,var(--gold));}
 /* Only the five selected principal reference areas; existing data and themes remain intact. */
 body.noor-principal-mode #workspace #sidebar{background:var(--paper,#fffdf8)!important;color:var(--ink,#25392e)!important;border-right:1px solid var(--line,#dfe5dc);padding:24px 14px!important;box-shadow:none}
 body.noor-principal-mode #workspace #sidebar :is(.brand b,.brand small,.navlabel,.schoolbadge b,.schoolbadge small,.sidebar-bottom,.sidebar-bottom b){color:var(--ink,#25392e)!important}

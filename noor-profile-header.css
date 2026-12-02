@@ -85,3 +85,7 @@ body.noor-principal-mode #workspace #sidebar .brand .nmark, #workspace #sidebar 
 #workspace #sidebar .schoolbadge .school-logo{width:58px!important;height:58px!important;min-width:58px!important;}
 #workspace #sidebar .schoolbadge .school-logo img{width:100%!important;height:100%!important;object-fit:contain!important;}
 @media(max-width:760px){#workspace #sidebar .brand .nmark{width:58px!important;height:58px!important;min-width:58px!important;max-width:58px!important;}#workspace #sidebar .schoolbadge .school-logo{width:52px!important;height:52px!important;min-width:52px!important;}}
+
+/* Uploaded school logo inside the Principal profile identity is readable at dashboard scale. */
+#workspace #noor-principal .pd-profile-heading .noor-identity-school{display:flex;align-items:center;gap:10px;min-width:0;}
+#workspace #noor-principal .pd-profile-heading .noor-identity-school img,#workspace #noor-principal .pd-profile-heading .noor-school-initial{width:54px;height:54px;min-width:54px;object-fit:contain;border-radius:10px;}

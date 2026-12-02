@@ -630,7 +630,7 @@ async function refresh(){
 
     q('#pd-profile').innerHTML=`<div class="pd-photo" aria-label="Profile photo">${p.avatar_url?`<img src="${e(p.avatar_url)}" alt="${e(p.full_name)}">`:`<span>${e((p.full_name||'P').split(' ').map(x=>x[0]).slice(0,2).join(''))}</span>`}</div>
       <div class="pd-profile-info">
-        <div class="pd-profile-heading">${experience.brand()}${experience.dateLine()}${school?.logo_url?`<div class="noor-identity-school"><img src="${e(school.logo_url)}" alt="${e(school.name||'School')} logo"><span>${e(school.name||'School')}</span></div>`:''}<h2>${e(p.full_name||leadershipLabel)}</h2>
+        <div class="pd-profile-heading">${experience.brand()}${experience.dateLine()}<h2>${e(p.full_name||leadershipLabel)}</h2>
         <b>${e(leadershipLabel)} · School Leadership</b></div>
         <p>▥ ${e(school?.name||'School')}</p>
         <p>⌖ ${e(p.city_or_area||a().user?.user_metadata?.noor_contact?.location||school?.address||'Not added')}</p>
@@ -677,7 +677,7 @@ async function refresh(){
     q('#pd-tasks').innerHTML=res.tasks?.error?empty('Tasks unavailable.'):rows('tasks').filter(x=>!['done','completed','cancelled'].includes(x.status)).slice(0,5).map(x=>`<button class="pd-item" data-route="school-tasks"><strong>${e(x.title)}</strong><small>${e(x.status)}${x.due_at?' · '+e(new Date(x.due_at).toLocaleDateString('en-IN',{timeZone:d.tz})):''}</small></button>`).join('')||empty('No pending tasks.');
     q('#pd-lessons').innerHTML=res.lessons?.error?empty('Lessons unavailable.'):rows('lessons').slice(0,5).map(x=>`<button class="pd-item" data-route="academic-monitoring"><strong>${e(teacherMap.get(x.teacher_id)||'Teacher')}</strong><p>${e(x.topic)}</p><small>${e(x.homework||'')}</small></button>`).join('')||empty('No lessons recorded today.');
 
-    const errors=Object.entries(res).filter(([,v])=>v.error&&!v.unavailable).map(([k])=>k);
+    const errors=Object.entries(res).filter(([,v])=>v?.error&&!v.unavailable).map(([k])=>k);
     q('#pd-errors').innerHTML=(errors.length?`<p class="pd-alert">Unable to load: ${e(errors.join(', '))}. Missing data has not been estimated.</p>`:'')+(res.staff.unavailable?'<p class="pd-muted">Staff check-ins are not configured yet. Scheduled periods do not confirm teacher attendance.</p>':'');
     const managerChanges=await db.from('noor_manager_activity').select('id,actor_name,entity_table,action,created_at').eq('institution_id',sid).order('id',{ascending:false}).limit(3);
     if(a().schoolId!==sid||a().user?.id!==uid||!permitted())return;
@@ -689,7 +689,8 @@ async function refresh(){
     q('#pd-actions').innerHTML=attention.length?window.NOOR_PRINCIPAL_REFERENCE.actions(attention):empty(attError?'Attendance status unavailable. Please retry.':'No pending actions in the loaded records.');
     q('#pd-status').textContent='Last updated: '+new Date().toLocaleTimeString('en-IN',{timeZone:d.tz,hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · '+d.tz;
   }catch(err){
-    if(q('#pd-errors'))q('#pd-errors').innerHTML=`<p class="pd-alert">${e(err.message||'Unable to refresh records.')}</p>`;
+    console.error('Principal dashboard refresh failed', err);
+    if(q('#pd-errors'))q('#pd-errors').innerHTML='<p class="pd-alert">School records could not refresh. The dashboard will retry automatically.</p>';
     if(q('#pd-status'))q('#pd-status').textContent='Refresh failed — records will retry';
   }finally{
     loading=false;

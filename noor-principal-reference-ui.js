@@ -19,9 +19,10 @@ function secondary(classes,sections,students,sessions,records,day,selectedClassI
  if(!chosen.length)return '<p class="pd-empty">No secondary classes selected. Choose classes or streams in Settings → Secondary Attendance Classes.</p>';
  const validSessions=new Map(sessions.filter(x=>x.attendance_date===day&&['submitted','completed'].includes(String(x.status||'').toLowerCase())).map(x=>[String(x.id),x]));
  const groups=chosen.map(c=>{
-  const secs=sections.filter(s=>String(s.class_id)===String(c.id)).sort((a,b)=>String(a.name||'').replace(/^section\\s*/i,'').localeCompare(String(b.name||'').replace(/^section\\s*/i,''),undefined,{numeric:true,sensitivity:'base'}));
+  const secs=sections.filter(s=>String(s.class_id)===String(c.id)).sort((a,b)=>String(a.name||'').replace(/^section\s+/i,'').localeCompare(String(b.name||'').replace(/^section\s+/i,''),undefined,{numeric:true,sensitivity:'base'}));
   return{name:String(c.name||'Class'),entries:secs.map(sec=>{
-   const label=String(sec.name||'').trim().replace(/^section\\s*/i,'')||'—';
+   const name=String(sec.name||'').trim().replace(/^section\s+/i,'');
+   const label=/^[a-z]$/i.test(name)?name.toUpperCase():name||'—';
    const roster=students.filter(s=>String(s.class_id)===String(c.id)&&String(s.section_id)===String(sec.id)),rosterIds=new Set(roster.map(s=>String(s.id)));
    const latest=new Map();
    for(const record of records){
@@ -36,22 +37,28 @@ function secondary(classes,sections,students,sessions,records,day,selectedClassI
  }).filter(group=>group.entries.length);
  if(!groups.length)return '<p class="pd-empty">The selected classes do not have active sections yet. Add sections in Classes & Sections to show attendance.</p>';
  const entries=groups.flatMap(g=>g.entries),highest=Math.max(1,...entries.map(x=>Math.max(x.total,x.present,x.absent,x.late)));
- const step=Math.max(1,Math.ceil(highest/25)),maximum=5*step,left=44,base=244,plot=190;
- const widths=groups.map(g=>Math.max(140,g.entries.length*92+18)),width=Math.max(650,left+widths.reduce((sum,v)=>sum+v,0)+18);
+ const roughStep=highest/5, magnitude=10**Math.floor(Math.log10(roughStep));
+ const step=Math.max(1,([1,2,5,10].find(value=>value*magnitude>=roughStep)||10)*magnitude);
+ const maximum=5*step,left=40,base=244,plot=190;
+ const widths=groups.map(g=>Math.max(90,g.entries.length*61+10));
+ const groupsWidth=widths.reduce((sum,value)=>sum+value,0);
+ const width=Math.max(300,left+groupsWidth+12);
+ const extra=(width-left-12-groupsWidth)/groups.length;
  const scale=n=>plot*n/maximum;
- let svg='<svg class="pd-secondary-svg" viewBox="0 0 '+width+' 320" role="img" aria-label="Secondary attendance grouped by selected class and section"><title>Actual submitted attendance by class and section</title>';
+ let svg='<svg class="pd-secondary-svg" viewBox="0 0 '+width+' 320" style="--pd-secondary-min-width:'+width+'px" role="img" aria-label="Secondary attendance grouped by selected class and section"><title>Actual submitted attendance by class and section</title>';
  for(let i=0;i<=5;i++){
   const count=i*step,y=base-scale(count);
   svg+='<path d="M'+left+' '+y+'H'+(width-12)+'" stroke="currentColor" opacity=".16"/><text x="'+(left-10)+'" y="'+(y+4)+'" text-anchor="end" fill="currentColor" font-size="12">'+count+'</text>';
  }
+ svg+='<path d="M'+left+' '+(base-plot)+'V'+base+'H'+(width-12)+'" fill="none" stroke="currentColor" opacity=".36"/>';
  let start=left;
- for(const group of groups){
-  const groupIndex=groups.indexOf(group),groupWidth=widths[groupIndex],slot=groupWidth/group.entries.length;
+ for(const [groupIndex,group] of groups.entries()){
+  const groupWidth=widths[groupIndex]+extra,slot=groupWidth/group.entries.length;
   for(let j=0;j<group.entries.length;j++){
    const section=group.entries[j],x=start+slot*(j+.5),num=section.marked?String(section.present):'—';
    svg+='<g><title>'+E(section.axisLabel)+': '+(section.marked?section.present+' present, '+section.absent+' absent, '+section.late+' late, '+section.leave+' on leave; '+section.marked+' marked of '+section.total:'Attendance not submitted; '+section.total+' enrolled')+'</title>';
    if(section.marked){
-    svg+='<rect x="'+(x-20)+'" y="'+(base-scale(section.present))+'" width="23" height="'+scale(section.present)+'" rx="2" fill="var(--pd-ref-accent,var(--berry))"/>';
+    svg+='<rect x="'+(x-20)+'" y="'+(base-scale(section.present))+'" width="24" height="'+scale(section.present)+'" rx="1" fill="var(--pd-ref-accent,var(--berry))"/>';
     svg+='<rect x="'+(x+5)+'" y="'+(base-scale(section.absent))+'" width="8" height="'+scale(section.absent)+'" rx="1" fill="var(--pd-ref-border,var(--rose-line))"/>';
     svg+='<rect x="'+(x+15)+'" y="'+(base-scale(section.late))+'" width="8" height="'+scale(section.late)+'" rx="1" fill="var(--pd-ref-gold,var(--gold))"/>';
    }
@@ -65,7 +72,7 @@ function secondary(classes,sections,students,sessions,records,day,selectedClassI
  svg+='</svg>';
  const totals=entries.reduce((all,r)=>({total:all.total+r.total,present:all.present+r.present,marked:all.marked+r.marked,leave:all.leave+r.leave}),{total:0,present:0,marked:0,leave:0});
  const percent=totals.total?Math.round(1000*totals.present/totals.total)/10:0;
- return '<div class="pd-secondary-subhead"><span>Section-wise · Selected classes</span><div class="pd-secondary-legend"><span><i class="present"></i>Present</span><span><i class="absent"></i>Absent</span><span><i class="late"></i>Late</span></div></div>'+
+ return '<div class="pd-secondary-subhead"><span>'+E(groups.length===1?groups[0].name:selectedClassIds===null?'Classes 6–10':'Selected classes')+' · Section-wise</span><div class="pd-secondary-legend"><span><i class="present"></i>Present</span><span><i class="absent"></i>Absent</span><span><i class="late"></i>Late</span></div></div>'+
  '<div class="pd-secondary-scroll" tabindex="0" aria-label="Scroll to see all selected class and section attendance groups">'+svg+'</div>'+
  '<div class="pd-secondary-summary">'+(totals.marked?'Present: '+totals.present+' / '+totals.total+' <span aria-hidden="true">•</span> Attendance: '+percent+'%':'Attendance not submitted today')+'</div>'+
  '<p class="pd-muted">'+totals.marked+' marked · '+(totals.total-totals.marked)+' unmarked'+(totals.leave?' · '+totals.leave+' on leave':'')+' · Counts reflect real submitted records; unmarked is not absent.</p>';

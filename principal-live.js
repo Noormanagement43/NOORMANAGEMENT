@@ -623,14 +623,14 @@ async function refresh(){
       metric('Overall Attendance',attError||!total?'—':percent(present,total)+'%','Last 7 days · submitted marks','#3d795b',null)+
       metric('Current Periods',res.periods.error||res.runs.error?'—':active,'Within scheduled time · completed periods excluded','#3e6b82',null);
 
-    const p=a().profile,school=a().school,h=Number(d.time.slice(0,2));
+    const p=a().profile||{},school=a().school||{},h=Number(d.time.slice(0,2)),experience=window.NOOR_DASHBOARD_EXPERIENCE||{greeting:name=>'Welcome, '+String(name||'Principal'),brand:()=>'',dateLine:()=>''};
     const leadershipLabel=p.role==='manager'?'Manager':p.role==='owner'?'School Owner':'Principal';
     const pageHeading=q('.pd-head h1');if(pageHeading)pageHeading.textContent=leadershipLabel+' Dashboard';
-    q('#pd-greeting').innerHTML=window.NOOR_DASHBOARD_EXPERIENCE.greeting(p.full_name||leadershipLabel);
+    const greeting=q('#pd-greeting');if(greeting)greeting.textContent='Welcome, '+(p.full_name||leadershipLabel);
 
     q('#pd-profile').innerHTML=`<div class="pd-photo" aria-label="Profile photo">${p.avatar_url?`<img src="${e(p.avatar_url)}" alt="${e(p.full_name)}">`:`<span>${e((p.full_name||'P').split(' ').map(x=>x[0]).slice(0,2).join(''))}</span>`}</div>
       <div class="pd-profile-info">
-        <div class="pd-profile-heading">${window.NOOR_DASHBOARD_EXPERIENCE.brand()}${window.NOOR_DASHBOARD_EXPERIENCE.dateLine()}<h2>${e(p.full_name||leadershipLabel)}</h2>
+        <div class="pd-profile-heading">${experience.brand()}${experience.dateLine()}<h2>${e(p.full_name||leadershipLabel)}</h2>
         <b>${e(leadershipLabel)} · School Leadership</b></div>
         <p>▥ ${e(school?.name||'School')}</p>
         <p>⌖ ${e(p.city_or_area||a().user?.user_metadata?.noor_contact?.location||school?.address||'Not added')}</p>

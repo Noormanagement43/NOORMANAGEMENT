@@ -344,3 +344,28 @@
 #workspace.noor-teacher-activated .noor-t4 .nt-att-extra{grid-column:1/-1}
 @media(max-width:650px){#workspace.noor-teacher-activated .noor-t4 .nt-att-reference{grid-template-columns:1fr;gap:9px}#workspace.noor-teacher-activated .noor-t4 #ntClassSummary{padding:10px}#workspace.noor-teacher-activated .noor-t4 .nt-att-class-box{gap:8px;padding:8px}#workspace.noor-teacher-activated .noor-t4 .nt-att-take{min-height:44px;font-size:12px}#workspace.noor-teacher-activated .noor-t4 .nt-att-book{width:30px;height:30px}}
 @media(max-width:360px){#workspace.noor-teacher-activated .noor-t4 .nt-att-class-box{grid-template-columns:1fr}#workspace.noor-teacher-activated .noor-t4 .nt-att-take{width:100%}}
+
+/* Teacher dashboard only: compact identity, full-width attendance and truthful live status. */
+#workspace.noor-teacher-activated .noor-t4 #ntTeacherIdentity{grid-template-columns:clamp(86px,13vw,140px) minmax(0,1fr) minmax(120px,.52fr)!important;align-items:center!important;gap:14px!important;padding:14px!important;min-height:0!important}
+#workspace .noor-t4 #ntTeacherIdentity .nt-photo-column{grid-column:1!important;grid-row:1!important;min-width:0}
+#workspace .noor-t4 #ntTeacherIdentity .nt-photo{width:100%!important;min-width:0!important;height:auto!important;aspect-ratio:8/9!important;border-radius:12px!important;border:1px solid var(--line,#ead9df)!important}
+#workspace .noor-t4 #ntTeacherIdentity .nt-photo img{width:100%!important;height:100%!important;object-fit:cover!important}
+#workspace .noor-t4 #ntTeacherIdentity .nt-identity-body{display:block!important;grid-column:2!important;grid-row:1!important;min-width:0}
+#workspace .noor-t4 #ntTeacherIdentity .nt-person-head{display:grid!important;justify-content:start;gap:5px!important}
+#workspace .noor-t4 #ntTeacherIdentity .nt-person-head h2{font-size:clamp(16px,2vw,25px)!important;line-height:1.2;overflow-wrap:anywhere;margin:0!important}
+#workspace .noor-t4 #ntTeacherIdentity .nt-profile-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;margin-top:8px!important}
+#workspace .noor-t4 #ntTeacherIdentity .nt-detail:first-child{grid-column:1/-1}
+#workspace .noor-t4 #ntTeacherIdentity .nt-detail{display:grid!important;gap:2px!important}
+#workspace .noor-t4 #ntTeacherIdentity .nt-quote{grid-column:3!important;grid-row:1!important;min-height:0!important;height:100%;padding:10px!important;justify-content:center!important}
+#workspace .noor-t4 #ntTeacherIdentity .nt-quote p{font-size:clamp(12px,1.3vw,16px)!important;line-height:1.35!important}
+#workspace.noor-teacher-activated .noor-t4 #ntClassSummary{display:block!important;width:100%!important;max-width:none!important}
+#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-reference{width:100%!important;max-width:none!important;grid-template-columns:minmax(120px,.75fr) minmax(0,2fr)}
+#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-class-list{width:100%;min-width:0}
+#workspace.noor-teacher-activated .noor-t4 .noor-teacher-live-card[hidden]{display:none!important}
+#workspace.noor-teacher-activated .noor-t4 .noor-teacher-live-card:not([hidden]){display:flex!important;justify-content:space-between;align-items:center;gap:12px;border:1px solid #a8d9b5!important;background:linear-gradient(105deg,#e9f8ee,#dff3e5)!important;color:#14532d!important;padding:12px 16px!important;min-height:0!important;margin:0 0 14px!important;border-radius:14px}
+#workspace.noor-teacher-activated .noor-t4 .noor-teacher-live-card :is(h2,p,.noor-section-label){color:#14532d!important;margin:3px 0}
+#workspace.noor-teacher-activated .noor-t4 .noor-teacher-live-card h2{font-size:clamp(16px,2vw,21px)!important}
+#workspace.noor-teacher-activated .noor-t4 .noor-teacher-live-tag,#workspace.noor-teacher-activated .noor-t4 .nt-period-badge.current{background:#d6f5df!important;color:#176b35!important;font-weight:800!important;white-space:nowrap}
+#workspace.noor-teacher-activated .noor-t4 .noor-teacher-live-tag{padding:8px 13px;border-radius:999px;flex:none}
+#workspace.noor-teacher-activated .noor-t4 .nt-period.ongoing:before{background:#239b54!important;box-shadow:0 0 0 2px #239b54!important}
+@media(max-width:700px){#workspace.noor-teacher-activated .noor-t4 #ntTeacherIdentity{grid-template-columns:clamp(78px,24vw,116px) minmax(0,1fr)!important;gap:10px!important;padding:12px!important}#workspace .noor-t4 #ntTeacherIdentity .nt-quote{grid-column:1/-1!important;grid-row:2!important;height:auto!important;padding:8px 12px!important}#workspace.noor-teacher-activated .noor-t4 #ntClassSummary .nt-att-reference{grid-template-columns:1fr;gap:9px}}

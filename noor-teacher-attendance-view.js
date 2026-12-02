@@ -68,7 +68,7 @@ async function summary(host){
   preview.innerHTML='<div class="nt-att-preview-scroll"><table class="nt-att-preview-table"><thead><tr><th>Student</th><th>Roll No.</th><th>Class / Section</th><th>Present</th><th>Absent</th><th>Late</th></tr></thead><tbody>'+
    students.map(student=>{const status=saved.get(student.membership_id)?.attendance_status||'',initial=String(student.name||'S').slice(0,1).toUpperCase();return '<tr><td><span class="nt-att-student"><span class="nt-att-avatar">'+E(initial)+'</span><b>'+E(student.name||'Student')+'</b></span>'+(status==='leave'?'<small class="nt-att-leave">Leave</small>':'')+'</td><td>'+E(student.roll_number||'—')+'</td><td>'+E(student.class_label||'—')+'</td><td>'+indicator(status,'present')+'</td><td>'+indicator(status,'absent')+'</td><td>'+indicator(status,'late')+'</td></tr>';}).join('')+
    '</tbody></table></div>'+(students.length?'':'<p class="nt-muted">No students enrolled in your assigned classes yet.</p>')+
-   '<div class="nt-att-preview-footer"><small>Showing '+students.length+' of '+total+' students · '+E(date)+'</small><button type="button" class="nt-btn primary" data-action="take-attendance">Take Attendance →</button></div>';
+   '<div class="nt-att-preview-footer"><small>Showing '+students.length+' of '+total+' students · '+E(date)+'</small><button type="button" class="nt-btn primary" data-link="attendance">View register</button></div>';
  }
  }catch(e){if(same()){host.innerHTML='<p>Attendance unavailable. Open Take Attendance to retry.</p>';const preview=typeof document==='undefined'?null:document.getElementById('ntAttendanceEmbed');if(preview)preview.innerHTML='<p>Attendance records could not be loaded. Open Take Attendance to retry.</p>';}}
 }

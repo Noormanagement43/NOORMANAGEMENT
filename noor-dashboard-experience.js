@@ -33,9 +33,12 @@
   const running=runningPeriods(today,runs,timeZone,at)[0];
   return {period:running||today.find(p=>!completed(p)&&String(p.start_time).slice(0,5)>now.time)||null,live:!!running,total:today.length};
  }
- function teacherFocus(rows,runs){
-  const {period:p,live,total}=currentPeriod(rows,runs),topic=p?[p.lesson,p.topic].filter(Boolean).join(' · '):'';
-  return '<section class="noor-current-card" aria-label="Current teaching period"><div><span class="noor-section-label">'+(p?(live?'Current period':'Next period'):'Today’s teaching')+'</span><h2>'+escape(p?.subject_name||(total?'Today’s scheduled periods have finished':'No periods scheduled today'))+'</h2><p>'+escape(p?[p.class_label,String(p.start_time).slice(0,5)+'–'+String(p.end_time).slice(0,5)].filter(Boolean).join(' · '):'Open your timetable to review your saved schedule.')+'</p>'+(p?'<p class="noor-current-topic"><strong>Lesson / topic:</strong> '+escape(topic||'Not added by teacher yet')+'</p>':'')+'</div><div class="noor-current-actions"><button type="button" class="noor-primary-action" data-action="take-attendance">Take Attendance</button><button type="button" class="noor-secondary-action" data-noor-day-schedule>View all timetable</button></div></section>';
+ function teacherFocus(rows,runs,timeZone,at){
+  const p=runningPeriods(rows,runs,timeZone,at)[0];
+  if(!p)return '<section class="noor-current-card noor-teacher-live-card" hidden aria-hidden="true"></section>';
+  const topic=[p.lesson,p.topic].filter(Boolean).join(' · ');
+  const format=t=>{const [h,m]=String(t).slice(0,5).split(':').map(Number);return ((h+11)%12+1)+':'+String(m).padStart(2,'0')+' '+(h<12?'AM':'PM');};
+  return '<section class="noor-current-card noor-teacher-live-card" aria-label="Current teaching period"><div><span class="noor-section-label">Current Period</span><h2>Period '+escape(p.period_number)+' · '+escape(p.subject_name||'Class period')+'</h2><p>'+escape([p.class_label,format(p.start_time)+' – '+format(p.end_time)].filter(Boolean).join(' · '))+'</p>'+(topic?'<p class="noor-current-topic">'+escape(topic)+'</p>':'')+'</div><span class="noor-teacher-live-tag"><span aria-hidden="true">●</span> Live</span></section>';
  }
  document.addEventListener('click',event=>{if(event.target.closest('[data-noor-day-schedule]'))window.NOOR_SHARED_TIMETABLE?.openDay();});
  function tick(){if(document.hidden)return;const a=app();if(!a.user||!a.schoolId)return;document.querySelectorAll('[data-noor-greeting]').forEach(el=>el.textContent=clock().greeting);document.querySelectorAll('[data-noor-clock]').forEach(el=>el.textContent=new Date().toLocaleString('en-IN',{timeZone:a.school?.timezone||'Asia/Kolkata',weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}));}

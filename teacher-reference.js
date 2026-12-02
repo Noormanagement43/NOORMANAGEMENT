@@ -38,10 +38,10 @@ function checkinHTML(checkin,error){
  return '<section class="nt-checkin-first" aria-label="Teacher check-in"><span class="nt-checkin-symbol" aria-hidden="true">'+(saved?'✓':'○')+'</span><div><h2>Teacher Check-in</h2><p>'+esc(error?'Check-in status could not load. Refresh before trying again.':saved?(checkin.status==='late'?'Late · Checked in':'Present · Checked in'):blocked?'Attendance marked '+checkin.status+'. Contact your principal for a correction.':'Start your day by marking your own attendance.')+'</p>'+(saved&&checkin.checked_in_at?'<small>'+esc(dateTime(checkin.checked_in_at))+'</small>':'')+'</div>'+(!saved&&!blocked?'<button type="button" class="nt-btn primary" id="ntCheckIn" '+(error?'disabled':'')+'>Check in ✓</button>':saved?'<span class="nt-checkin-saved">Saved ✓</span>':'')+'</section>';
 }
 function periodBadge(p,run){
- if(window.NOOR_DASHBOARD_EXPERIENCE?.periodState){const label=window.NOOR_DASHBOARD_EXPERIENCE.periodState(p,new Map(run?[[p.id,run]]:[]),get().school?.timezone);return{label:label==='Completed'?'Completed':['In progress','Scheduled now'].includes(label)?'In Progress':label==='Awaiting update'?'Awaiting update':'Pending',tone:label==='Completed'?'complete':['In progress','Scheduled now'].includes(label)?'current':'pending'};}
+ if(window.NOOR_DASHBOARD_EXPERIENCE?.periodState){const label=window.NOOR_DASHBOARD_EXPERIENCE.periodState(p,new Map(run?[[p.id,run]]:[]),get().school?.timezone);return{label:label==='Completed'?'Completed':['In progress','Scheduled now'].includes(label)?'Live':label==='Upcoming'?'Upcoming':'Pending',tone:label==='Completed'?'complete':['In progress','Scheduled now'].includes(label)?'current':'pending'};}
  if(run?.status==='done'||p.completed||p.progress_status==='completed')return{label:'Completed',tone:'complete'};
- if(run?.status==='ongoing'||p.progress_status==='ongoing'||p.schedule_status==='Scheduled now')return{label:'In Progress',tone:'current'};
- return{label:'Pending',tone:'pending'};
+ if(run?.status==='ongoing'||p.progress_status==='ongoing'||p.schedule_status==='Scheduled now')return{label:'Live',tone:'current'};
+ return{label:p.schedule_status==='Upcoming'?'Upcoming':'Pending',tone:'pending'};
 }
 function statusHTML(p,run){
  const badge=periodBadge(p,run),complete=badge.tone==='complete',active=badge.tone==='current';
@@ -56,7 +56,7 @@ function statusHTML(p,run){
  '<span class="nt-period-badge '+badge.tone+'">'+badge.label+'</span>'+
  '<button type="button" class="nt-period-expand" data-toggle-period="'+esc(p.id)+'" aria-expanded="false" aria-controls="'+esc(controls)+'" aria-label="Actions for Period '+esc(p.period_number)+'">'+(window.NOOR_UI_POLISH?.icon('chevron')||'⌄')+'</button></div>'+
  '<div class="nt-period-actions" id="'+esc(controls)+'" hidden>'+
- (!complete?'<button type="button" class="nt-btn small np-progress-button" '+(active?'data-complete-period':'data-start-period')+'="'+esc(p.id)+'">'+(active?'Mark Complete':'Start period')+'</button>':'')+
+ (!complete?'<button type="button" class="nt-btn small np-progress-button" '+((active||run?.status==='ongoing'||p.progress_status==='ongoing')?'data-complete-period':'data-start-period')+'="'+esc(p.id)+'">'+((active||run?.status==='ongoing'||p.progress_status==='ongoing')?'Mark Complete':'Start period')+'</button>':'')+
  '<button type="button" class="nt-btn small" data-edit-period="'+esc(p.id)+'">Edit period</button>'+
  (p.schedule_status?'<button type="button" class="nt-btn small" data-daily-period="'+esc(p.id)+'">Chapter / Topic</button>':'')+'</div></article>';
 }
@@ -129,17 +129,14 @@ async function render(){
  const assignedTasks=tasks.filter(x=>taskStatus.get(x.id)!=='completed'&&taskStatus.get(x.id)!=='done');
  wrapper.innerHTML='<div class="noor-t4">'+checkinHTML(checkin.data,checkin.error)+
  '<div class="nt-head"><div><h1>'+esc(app.school?.name||app.profile.school_name_submitted||'School')+' · Teacher Dashboard</h1><p class="nt-greeting">'+window.NOOR_DASHBOARD_EXPERIENCE.greeting(name)+'</p><time class="nt-dashboard-date" datetime="'+esc(window.NOOR_SHARED_TIMETABLE?.schoolDay(app.school?.timezone)||today())+'">'+esc(new Date().toLocaleDateString('en-IN',{timeZone:app.school?.timezone||'Asia/Kolkata',weekday:'long',day:'numeric',month:'long',year:'numeric'}))+'</time></div></div>'+
- '<section class="nt-card nt-profile"><div class="nt-photo-column"><div class="nt-photo">'+(avatar?'<img src="'+esc(avatar)+'" alt="Teacher profile photograph">':esc(initials))+'</div></div>'+
- '<div><div class="nt-person-head">'+window.NOOR_DASHBOARD_EXPERIENCE.brand()+window.NOOR_DASHBOARD_EXPERIENCE.dateLine()+'<h2>'+esc(name)+'</h2><div class="nt-row" style="gap:6px"><span class="nt-pill">Teacher</span></div></div>'+
- '<div class="nt-profile-grid">'+det('School:',app.school?.name||app.profile.school_name_submitted,'⌂')+
- det('Location:',app.profile.city_or_area||app.user?.user_metadata?.noor_contact?.location||details.address,'⌖')+
- det('Email:',app.profile.email||app.user.email,'✉')+det('Phone:',app.profile.mobile_number,'☎')+
- det('Date of birth:',formatDate(details.date_of_birth||app.profile.date_of_birth),'♧')+
- det('Class teacher:',app.profile.requested_class_name||app.profile.class_label||'Not assigned','▤')+
- det('Section:',app.profile.requested_section_name||'Not assigned','▦')+det('Education:',details.qualification||app.profile.education)+'</div>'+
- '</div>'+(window.NOOR_DAILY_QUOTES?.header('teacher')||'')+'</section>'+
- window.NOOR_DASHBOARD_EXPERIENCE.teacherFocus(todayPeriods,runByPeriod)+
+ '<section class="nt-card nt-profile nt-identity-compact" id="ntTeacherIdentity"><div class="nt-photo-column"><div class="nt-photo">'+(avatar?'<img src="'+esc(avatar)+'" alt="Teacher profile photograph">':esc(initials))+'</div></div>'+
+ '<div class="nt-identity-body"><div class="nt-person-head">'+window.NOOR_DASHBOARD_EXPERIENCE.brand()+'<h2>'+esc(name)+'</h2><div class="nt-row" style="gap:6px"><span class="nt-pill">Teacher</span></div></div>'+
+ '<div class="nt-profile-grid">'+det('Qualification:',details.qualification||app.profile.education)+
+ det('Class teacher:',app.profile.requested_class_name||app.profile.class_label||'Not assigned')+
+ det('Section:',app.profile.requested_section_name||'Not assigned')+'</div></div>'+
+ (window.NOOR_DAILY_QUOTES?.header('teacher')||'')+'</section>'+
  '<section class="nt-class-summary" id="ntClassSummary" aria-label="Today’s class attendance" aria-live="polite"><p>Loading attendance…</p></section>'+
+ window.NOOR_DASHBOARD_EXPERIENCE.teacherFocus(todayPeriods,runByPeriod,app.school?.timezone)+
  '<div class="nt-columns"><div><section class="nt-card"><div class="nt-card-head"><div><span class="nt-icon">▣</span><h2>My Period Schedule</h2><time class="nt-schedule-day">'+esc(new Date().toLocaleDateString('en-IN',{weekday:'long',timeZone:app.school?.timezone||'Asia/Kolkata'}))+'</time></div><button class="nt-btn" data-link="schedules">Manage periods</button></div>'+
  '<div class="nt-timeline">'+periodSlotsHTML(approved,runByPeriod,result.slots||[])+'</div>'+
  '<div class="nt-review-requests">'+
@@ -150,7 +147,7 @@ async function render(){
  '<div class="nt-status-list"><div class="nt-status-box '+(staff?'good':'')+'"><span class="nt-round">'+(staff?'✓':'○')+'</span><div><b>'+ (staff?(checkin.data.status==='late'?'Late · Checked in':'Present · Checked in'):'Not checked in')+'</b><small>'+ (staff?esc(dateTime(checkin.data.checked_in_at)):'Mark your attendance for today')+'</small></div>'+
  ''+'</div>'+
  '<div class="nt-status-box" id="ntCurrentPeriodStatus"><span class="nt-round">▦</span><div><b>'+(currentPeriod?'Period '+esc(currentPeriod.period_number)+' · '+esc(currentPeriod.subject_name):'No current period')+'</b><small>'+(currentPeriod?esc(currentPeriod.class_label)+' · '+esc(prettyTime(currentPeriod.start_time)):'Your approved schedule is shown on the left')+'</small></div></div>'+
- '<div class="nt-status-box"><span class="nt-round">◉</span><div><b>Principal activity view</b><small id="ntLiveStatus">Today\'s class activity and check-in are saved to the school database.</small></div></div></div></section>'+'<section class="nt-card"><div class="nt-card-head"><div><h2>Quick Actions</h2></div></div><div class="nt-3d-quick-grid nt-refined-actions"><button type="button" class="nt-3d-quick-btn" data-action="take-attendance"><span class="nt-quick-icon students" aria-hidden="true">'+(window.NOOR_UI_POLISH?.icon('students')||'')+'</span><span class="nt-quick-text"><b>Take Attendance</b><small>Mark today’s class</small></span></button><button type="button" class="nt-3d-quick-btn" data-action="learning-hub"><span class="nt-quick-icon notes" aria-hidden="true">'+(window.NOOR_UI_POLISH?.icon('notes')||'')+'</span><span class="nt-quick-text"><b>Assignments &amp; Smart Notes</b><small>Choose what to publish</small></span></button><button type="button" class="nt-3d-quick-btn" data-link="weekly-plan"><span class="nt-quick-icon calendar" aria-hidden="true">'+(window.NOOR_UI_POLISH?.icon('calendar')||'')+'</span><span class="nt-quick-text"><b>Weekly Planner</b><small>Prepare your week</small></span></button><button type="button" class="nt-3d-quick-btn" data-link="today-note"><span class="nt-quick-icon notes" aria-hidden="true">'+(window.NOOR_UI_POLISH?.icon('notes')||'')+'</span><span class="nt-quick-text"><b>Today Notes</b><small>Share today’s classwork</small></span></button></div></section>'+
+ '<div class="nt-status-box"><span class="nt-round">◉</span><div><b>Principal activity view</b><small id="ntLiveStatus">Today\'s class activity and check-in are saved to the school database.</small></div></div></div></section>'+'<section class="nt-card"><div class="nt-card-head"><div><h2>Quick Actions</h2></div></div><div class="nt-3d-quick-grid nt-refined-actions"><button type="button" class="nt-3d-quick-btn" data-action="learning-hub"><span class="nt-quick-icon notes" aria-hidden="true">'+(window.NOOR_UI_POLISH?.icon('notes')||'')+'</span><span class="nt-quick-text"><b>Assignments &amp; Smart Notes</b><small>Choose what to publish</small></span></button><button type="button" class="nt-3d-quick-btn" data-link="weekly-plan"><span class="nt-quick-icon calendar" aria-hidden="true">'+(window.NOOR_UI_POLISH?.icon('calendar')||'')+'</span><span class="nt-quick-text"><b>Weekly Planner</b><small>Prepare your week</small></span></button><button type="button" class="nt-3d-quick-btn" data-link="today-note"><span class="nt-quick-icon notes" aria-hidden="true">'+(window.NOOR_UI_POLISH?.icon('notes')||'')+'</span><span class="nt-quick-text"><b>Today Notes</b><small>Share today’s classwork</small></span></button></div></section>'+
  '<section class="nt-card"><div class="nt-card-head"><div><span class="nt-icon">✦</span><h2>Notices & Messages</h2></div><button class="nt-btn small" data-link="notices">View all</button></div>'+
  (validNotices.slice(0,3).map(x=>'<button type="button" class="nt-event" style="width:100%;text-align:left;background:none;border:0" data-link="notices"><span class="nt-round">▤</span><span><b>'+esc(x.title)+'</b><small>'+esc(formatDate(x.created_at))+'</small></span><span class="nt-arrow">›</span></button>').join('')||'<p class="nt-muted">No school notices for teachers yet.</p>')+
  '<button type="button" class="nt-event" style="width:100%;text-align:left;background:none;border:0" data-link="notifications"><span class="nt-round">✧</span><span><b>School messages</b><small>View tasks and communication</small></span><span class="nt-arrow">›</span></button></section>'+
@@ -173,7 +170,7 @@ async function render(){
  if(statusCard)rail.append(statusCard);
  if(quickCard)rail.append(quickCard);
  const classSummary=dash?.querySelector('#ntClassSummary');
- (classSummary||dash?.querySelector('.noor-current-card')||profileNode)?.insertAdjacentElement('afterend',workspaceGrid);
+ (dash?.querySelector('.noor-current-card')||classSummary||profileNode)?.insertAdjacentElement('afterend',workspaceGrid);
  const oldColumns=dash?.querySelector('.nt-columns');if(oldColumns){for(const col of [...oldColumns.children])if(!col.children.length)col.remove();oldColumns.classList.add('nt-secondary-grid');}
  current.assignedTasks=assignedTasks;
  wrapper.onclick=onClick; // Replace handler on each render; avoid duplicate clicks/period submissions.
@@ -379,9 +376,9 @@ async function renderCalendar(){
 window.addEventListener('noor:period-clock',()=>{
  if(document.hidden||!root()?.classList.contains('active')||!current)return;if(current.day!==window.NOOR_SHARED_TIMETABLE.schoolDay(get().school?.timezone)){render();return;}
  const focus=root().querySelector('.noor-current-card'),runs=new Map((current.runs||[]).map(r=>[r.period_id,r]));
- if(focus)focus.outerHTML=window.NOOR_DASHBOARD_EXPERIENCE.teacherFocus(current.periods||[],runs);
+ if(focus)focus.outerHTML=window.NOOR_DASHBOARD_EXPERIENCE.teacherFocus(current.periods||[],runs,get().school?.timezone);
  const livePeriod=window.NOOR_DASHBOARD_EXPERIENCE.runningPeriods(current.periods||[],runs,get().school?.timezone)[0],status=root().querySelector('#ntCurrentPeriodStatus');if(status){status.querySelector('b').textContent=livePeriod?'Period '+livePeriod.period_number+' · '+livePeriod.subject_name:'No current period';status.querySelector('small').textContent=livePeriod?livePeriod.class_label+' · '+prettyTime(livePeriod.start_time):'Open your timetable to review the full schedule.';}
- root().querySelectorAll('[data-toggle-period]').forEach(button=>{const period=current.periods?.find(p=>p.id===button.dataset.togglePeriod&&p.weekday===window.NOOR_SHARED_TIMETABLE.weekday());if(!period)return;const badge=periodBadge(period,runs.get(period.id)),article=button.closest('.nt-period'),label=article?.querySelector('.nt-period-badge');if(label){label.textContent=badge.label;label.className='nt-period-badge '+badge.tone;}if(article)article.className='nt-period '+(badge.tone==='complete'?'complete':badge.tone==='current'?'ongoing':'pending');});
+ root().querySelectorAll('[data-toggle-period]').forEach(button=>{const period=current.periods?.find(p=>p.id===button.dataset.togglePeriod&&Number(p.weekday)===window.NOOR_DASHBOARD_EXPERIENCE.clock(get().school?.timezone).weekday);if(!period)return;const badge=periodBadge(period,runs.get(period.id)),article=button.closest('.nt-period'),label=article?.querySelector('.nt-period-badge');if(label){label.textContent=badge.label;label.className='nt-period-badge '+badge.tone;}if(article){article.className='nt-period '+(badge.tone==='complete'?'complete':badge.tone==='current'?'ongoing':'pending');const action=article.querySelector('.np-progress-button');if(action){if(badge.tone==='complete')action.remove();else{delete action.dataset.startPeriod;delete action.dataset.completePeriod;const finish=badge.tone==='current'||period.progress_status==='ongoing'||runs.get(period.id)?.status==='ongoing';action.dataset[finish?'completePeriod':'startPeriod']=period.id;action.textContent=finish?'Mark Complete':'Start period';}}}});
 });
 function setLive(){
  const a=get(),identity=a.user?.id+':'+a.schoolId;

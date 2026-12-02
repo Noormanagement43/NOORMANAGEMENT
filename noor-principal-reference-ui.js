@@ -17,17 +17,16 @@ function secondary(classes,sections,students,sessions,records,day,selectedClassI
  const chosenIds=new Set(Array.isArray(selectedClassIds)?selectedClassIds.map(String):defaultIds);
  const chosen=classes.filter(c=>c.is_active!==false&&chosenIds.has(String(c.id))).sort((a,b)=>numericRank(a)-numericRank(b)||String(a.name||'').localeCompare(String(b.name||''),undefined,{numeric:true,sensitivity:'base'}));
  if(!chosen.length)return '<p class="pd-empty">No secondary classes selected. Choose classes or streams in Settings → Secondary Attendance Classes.</p>';
- const validSessions=new Map(sessions.filter(x=>x.attendance_date===day&&!['cancelled','canceled'].includes(String(x.status||'').toLowerCase())).map(x=>[String(x.id),x]));
+ const validSessions=new Map(sessions.filter(x=>x.attendance_date===day&&['submitted','completed'].includes(String(x.status||'').toLowerCase())).map(x=>[String(x.id),x]));
  const groups=chosen.map(c=>{
   const secs=sections.filter(s=>String(s.class_id)===String(c.id)).sort((a,b)=>String(a.name||'').replace(/^section\\s*/i,'').localeCompare(String(b.name||'').replace(/^section\\s*/i,''),undefined,{numeric:true,sensitivity:'base'}));
   return{name:String(c.name||'Class'),entries:secs.map(sec=>{
    const label=String(sec.name||'').trim().replace(/^section\\s*/i,'')||'—';
    const roster=students.filter(s=>String(s.class_id)===String(c.id)&&String(s.section_id)===String(sec.id)),rosterIds=new Set(roster.map(s=>String(s.id)));
-   const sessionIds=new Set([...validSessions.values()].filter(x=>String(x.class_id)===String(c.id)&&(!x.section_id||String(x.section_id)===String(sec.id))).map(x=>String(x.id)));
    const latest=new Map();
    for(const record of records){
-    const studentId=String(record.student_id),status=String(record.status||'').trim().toLowerCase();
-    if(!sessionIds.has(String(record.session_id))||!rosterIds.has(studentId)||!['present','absent','late','leave','excused'].includes(status))continue;
+    const studentId=String(record.student_id),status=String(record.status||'').trim().toLowerCase(),session=validSessions.get(String(record.session_id));
+    if(!session||!rosterIds.has(studentId)||(session.class_id&&String(session.class_id)!==String(c.id))||(session.section_id&&String(session.section_id)!==String(sec.id))||!['present','absent','late','leave','excused'].includes(status))continue;
     const old=latest.get(studentId),stamp=String(record.updated_at||record.marked_at||''),oldStamp=String(old?.updated_at||old?.marked_at||'');
     if(!old||stamp>=oldStamp)latest.set(studentId,{...record,status});
    }

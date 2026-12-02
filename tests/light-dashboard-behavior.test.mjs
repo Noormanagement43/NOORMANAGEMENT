@@ -43,6 +43,7 @@ function timetable(role){
  let dialog;
  const document={createElement(){const body={innerHTML:'',textContent:''};const close={};dialog={dataset:{},isConnected:true,innerHTML:'',remove(){this.isConnected=false},setAttribute(){},addEventListener(){},showModal(){},querySelector(selector){return selector==='[data-tt-close]'?close:body},querySelectorAll(){return[]},body};return dialog;},body:{append(){}}};
  const window={NOOR_AI_APP:app,NOOR_CONFIG:{SUPABASE_URL:'https://ayrryemawwplguaauxij.supabase.co'},dispatchEvent(){}};
+ runInNewContext(readFileSync(new URL('../noor-dashboard-experience.js',import.meta.url),'utf8'),{window,document:{addEventListener(){}},setInterval(){},Date,Intl});
  runInNewContext(readFileSync(new URL('../noor-shared-timetable.js',import.meta.url),'utf8'),{window,document,Intl,Date,CustomEvent:class{}});
  return{api:window.NOOR_SHARED_TIMETABLE,writes,html:()=>dialog.body.innerHTML};
 }

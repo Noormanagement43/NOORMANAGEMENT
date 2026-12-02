@@ -15,6 +15,7 @@ function activePeriods(periods,runs,now){
  return periods.filter(p=>{
   const start=String(p.start_time||'').slice(0,5),end=String(p.end_time||'').slice(0,5),run=runs.get(p.id);
   return (p.weekday==null||Number(p.weekday)===now.weekday)&&(!p.block_type||p.block_type==='class')&&
+   (!p.approval_status||p.approval_status==='approved')&&
    /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(end)&&
    start<=now.time&&now.time<end&&!p.completed&&!['done','completed'].includes(run?.status)&&p.progress_status!=='completed';
  }).sort((a,b)=>a.start_time.localeCompare(b.start_time));

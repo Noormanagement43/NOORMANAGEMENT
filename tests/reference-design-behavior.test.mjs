@@ -23,7 +23,7 @@ test('recorded status stays visible while period editing controls are collapsed'
  assert.match(html,/nt-period-badge current">Live/);assert.match(html,/aria-expanded="false"/);
  assert.match(html,/class="nt-period-actions"[^>]+ hidden/);assert.match(html,/data-complete-period="one"/);
  assert.match(html,/data-edit-period="one"/);assert.match(html,/data-daily-period="one"/);
- const completed=api.statusHTML(period,{status:'done'});assert.match(completed,/Completed/);assert.doesNotMatch(completed,/data-start-period|data-complete-period/);
+ const completed=api.statusHTML(period,{status:'done'});assert.match(completed,/>Complete</);assert.doesNotMatch(completed,/data-start-period|data-complete-period/);
 });
 test('expanding and collapsing a period never writes progress or opens an editor',()=>{
  const api=teacher(),attrs={'aria-controls':'nt-period-actions-one'},button={dataset:{togglePeriod:'one'},closest:()=>true,getAttribute:k=>attrs[k],setAttribute:(k,v)=>attrs[k]=v};

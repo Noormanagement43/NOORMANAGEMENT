@@ -64,7 +64,7 @@ function ownClassPeriods(rows,me,school){
  });
 }
 function studentPeriodState(row){
- if(window.NOOR_DASHBOARD_EXPERIENCE?.periodState){const label=window.NOOR_DASHBOARD_EXPERIENCE.periodState(row,new Map(),app().school?.timezone);return{label:label==='In progress'?'In Progress':label,tone:label==='Completed'?'np-finished':label==='In progress'?'np-ongoing':label==='Scheduled now'?'np-scheduled':label==='Awaiting update'?'np-waiting':''};}
+ if(window.NOOR_DASHBOARD_EXPERIENCE?.periodState){const label=window.NOOR_DASHBOARD_EXPERIENCE.teacherPeriodState(row,new Map(),app().school?.timezone);return{label,tone:label==='Complete'?'np-finished':label==='Live'?'np-ongoing':''};}
  if(row.completed||row.progress_status==='completed')return{label:'Completed',tone:'np-finished'};
  if(row.progress_status==='ongoing')return{label:'In Progress',tone:'np-ongoing'};
  if(row.schedule_status==='Scheduled now')return{label:'Scheduled now',tone:'np-scheduled'};
@@ -369,7 +369,7 @@ function connectLive(){
 }
 async function render(){if(!mine())return;document.body.classList.add('noor-student-mode');root().innerHTML='<div class="sp-root">'+empty('Loading your private school records…')+'</div>';loading=true;try{await readAll();overview();connectLive()}catch(e){root().innerHTML='<div class="sp-root">'+empty('Student portal could not load: '+(e.message||e))+'</div>'}finally{loading=false}}
 async function refresh(silent=false){if(loading||!mine())return;loading=true;try{await readAll();const id=document.querySelector('#workspace .view.active')?.id?.replace('view-','');if(id==='overview')overview();else if(id==='school-calendar')window.NOOR_SCHOOL_CALENDAR?.open();else await run(id);if(!silent)app().toast?.('Student data refreshed.','success')}catch(e){app().toast?.(e.message||'Refresh failed','error')}finally{loading=false}}
-window.addEventListener('noor:period-clock',()=>{if(!mine()||document.hidden)return;if(periodClockDay&&periodClockDay!==window.NOOR_SHARED_TIMETABLE.schoolDay(app().school?.timezone)){refresh(true);return;}const host=root()?.querySelector('#spCurrentPeriods');if(host)host.innerHTML=window.NOOR_DASHBOARD_EXPERIENCE.readerFocus(data.periods||[]);const scheduleHost=root()?.querySelector('.sp-ref-schedule');if(scheduleHost){const day=window.NOOR_SHARED_TIMETABLE.weekday();scheduleHost.outerHTML=studentPeriodCards(studentDayPeriods(data.periods||[],p(),sid(),day));}});
+window.addEventListener('noor:period-clock',()=>{if(!mine()||document.hidden)return;if(periodClockDay&&periodClockDay!==window.NOOR_SHARED_TIMETABLE.schoolDay(app().school?.timezone)){refresh(true);return;}const host=root()?.querySelector('#spCurrentPeriods');if(host)host.innerHTML=window.NOOR_DASHBOARD_EXPERIENCE.readerFocus(studentDayPeriods(data.periods||[],p(),sid(),window.NOOR_SHARED_TIMETABLE.weekday()));const scheduleHost=root()?.querySelector('.sp-ref-schedule');if(scheduleHost){const linked=scheduleHost.querySelector('button')!==null;const day=window.NOOR_SHARED_TIMETABLE.weekday();scheduleHost.outerHTML=studentPeriodCards(studentDayPeriods(data.periods||[],p(),sid(),day),linked);}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mine())refresh(true);});
 const eventArea=()=>document.getElementById('workspace');
 document.addEventListener('click',async ev=>{

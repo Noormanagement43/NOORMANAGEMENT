@@ -33,12 +33,14 @@ async function summary(host){
  const c=await window.NOOR_TEACHER_DATA.context(),tz=c.school.timezone||'Asia/Kolkata',date=window.NOOR_SHARED_TIMETABLE.schoolDay(tz);
  const same=()=>host.isConnected&&A().user?.id===c.userId&&A().schoolId===c.school.id;
  try{
- const assigned=await window.NOOR_TEACHER_DATA.assignments(c),roster=new Map(),saved=new Map();
+ const assigned=await window.NOOR_TEACHER_DATA.assignments(c),roster=new Map(),saved=new Map(),classCards=[];
  const groups=assigned.filter(g=>g.section_id||!assigned.some(s=>s.class_id===g.class_id&&s.section_id));
  for(const group of groups){
+  const groupRoster=new Set(),groupSaved=new Map();
   const report=await c.db.rpc('noor_class_performance',{p_institution:c.school.id,p_group:group.group_id,p_from:date,p_to:date});
   if(report.error)throw report.error;
   for(const student of report.data?.students||[]){
+   if(student.membership_id)groupRoster.add(student.membership_id);
    if(student.membership_id&&!roster.has(student.membership_id))roster.set(student.membership_id,{...student,class_label:group.class_label});
   }
   const sessions=await c.db.from('class_sessions').select('id,starts_at').eq('institution_id',c.school.id).eq('academic_group_id',group.group_id).eq('title','Daily class attendance').neq('session_status','cancelled').gte('starts_at',date+'T00:00:00'+window.NOOR_TEACHER_DATA.offset(tz,date)).lte('starts_at',date+'T23:59:59'+window.NOOR_TEACHER_DATA.offset(tz,date));
@@ -47,15 +49,17 @@ async function summary(host){
    for(let start=0;;start+=500){
     const marks=await c.db.from('attendance_records').select('student_membership_id,attendance_status,marked_at').eq('institution_id',c.school.id).eq('session_id',session.id).order('id').range(start,start+499);
     if(marks.error)throw marks.error;
-    for(const mark of marks.data||[]){const old=saved.get(mark.student_membership_id);if(!old||String(mark.marked_at||'')>=String(old.marked_at||''))saved.set(mark.student_membership_id,mark);}
+    for(const mark of marks.data||[]){const old=saved.get(mark.student_membership_id);if(!old||String(mark.marked_at||'')>=String(old.marked_at||''))saved.set(mark.student_membership_id,mark);if(groupRoster.has(mark.student_membership_id)){const prior=groupSaved.get(mark.student_membership_id);if(!prior||String(mark.marked_at||'')>=String(prior.marked_at||''))groupSaved.set(mark.student_membership_id,mark);}}
     if((marks.data||[]).length<500)break;
    }
   }
+  classCards.push({label:group.class_label||group.class_name||'Assigned class',total:groupRoster.size,totals:counts([...groupSaved.values()]),unmarked:Math.max(0,groupRoster.size-groupSaved.size)});
  }
  if(!same())return;
- const marks=[...saved.values()].filter(m=>roster.has(m.student_membership_id)),totals=counts(marks),total=roster.size;
- const bar=(label,n,tone)=>'<div class="nt-att-bar-item '+tone+'"><div class="nt-att-bar-label"><span>'+label+'</span><b>'+n+'</b></div><div class="nt-att-bar-track" role="meter" aria-label="'+label+'" aria-valuemin="0" aria-valuemax="'+Math.max(1,total)+'" aria-valuenow="'+n+'"><span style="width:'+(total?Math.min(100,100*n/total):0).toFixed(1)+'%"></span></div></div>';
- host.innerHTML='<div class="nt-att-overview"><div class="nt-att-overview-title"><b>Today’s Attendance</b><small>'+E(date)+' · '+total+' students</small></div><div class="nt-att-total">Students Present <strong>'+(totals.present+totals.late)+' <small>/ '+total+'</small></strong></div><div class="nt-att-bars">'+bar('Present',totals.present,'present')+bar('Absent',totals.absent,'absent')+bar('Late',totals.late,'late')+'</div><div class="nt-att-overview-footer">'+Math.max(0,total-marks.length)+' not marked'+(totals.leave?' · '+totals.leave+' on leave':'')+'</div></div>';
+ const total=roster.size;
+ const action='<button type="button" class="nt-btn primary nt-att-take" data-action="take-attendance">Take Attendance</button>';
+ const cards=classCards.map(card=>'<div class="nt-att-class-box"><div class="nt-att-class-info"><span class="nt-att-book" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 5v15M3 4c4-1 7 0 9 2 2-2 5-3 9-2v15c-4-1-7 0-9 2-2-2-5-3-9-2z"/></svg></span><div><b>'+E(card.label)+'</b><small>Students in class: '+card.total+'</small></div></div>'+action+'<div class="nt-att-counts"><span class="nt-att-count present"><span aria-hidden="true">✓</span> Present: <b>'+card.totals.present+'</b></span><span class="nt-att-count absent"><span aria-hidden="true">×</span> Absent: <b>'+card.totals.absent+'</b></span></div>'+((card.totals.late||card.totals.leave||card.unmarked)?'<small class="nt-att-extra">'+[card.totals.late?'Late: '+card.totals.late:'',card.totals.leave?'Leave: '+card.totals.leave:'',card.unmarked?'Not marked: '+card.unmarked:''].filter(Boolean).join(' · ')+'</small>':'')+'</div>').join('');
+ host.innerHTML='<div class="nt-att-overview nt-att-reference"><div class="nt-att-intro"><span class="nt-att-highlight">Attendance</span><b>Today’s class attendance</b><small>Quick view of today’s attendance.</small></div><div class="nt-att-class-list">'+(cards||'<div class="nt-att-class-box"><p>No assigned classes yet.</p>'+action+'</div>')+'</div></div>';
  const preview=typeof document==='undefined'?null:document.getElementById('ntAttendanceEmbed');
  if(preview&&preview.closest('.noor-t4')){
   const students=[...roster.values()].sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''),'en',{numeric:true})).slice(0,12);

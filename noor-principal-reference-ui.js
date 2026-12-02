@@ -17,18 +17,19 @@ function secondary(classes,sections,students,sessions,records,day,selectedClassI
  const chosenIds=new Set(Array.isArray(selectedClassIds)?selectedClassIds.map(String):defaultIds);
  const chosen=classes.filter(c=>c.is_active!==false&&chosenIds.has(String(c.id))).sort((a,b)=>numericRank(a)-numericRank(b)||String(a.name||'').localeCompare(String(b.name||''),undefined,{numeric:true,sensitivity:'base'}));
  if(!chosen.length)return '<p class="pd-empty">No secondary classes selected. Choose classes or streams in Settings → Secondary Attendance Classes.</p>';
- const submitted=new Set(sessions.filter(x=>x.attendance_date===day&&x.status==='submitted').map(x=>x.id));
- const enrolled=new Set(students.map(s=>s.id)),latest=new Map();
+ const submitted=new Set(sessions.filter(x=>x.attendance_date===day&&['submitted','completed'].includes(String(x.status||'').toLowerCase())).map(x=>String(x.id)));
+ const enrolled=new Set(students.map(s=>String(s.id))),latest=new Map();
  for(const record of records){
-  if(!submitted.has(record.session_id)||!enrolled.has(record.student_id)||!['present','absent','late','leave','excused'].includes(record.status))continue;
-  const old=latest.get(record.student_id);
-  if(!old||String(record.updated_at||record.marked_at||'')>String(old.updated_at||old.marked_at||''))latest.set(record.student_id,record);
+  const studentId=String(record.student_id),status=String(record.status||'').trim().toLowerCase();
+  if(!submitted.has(String(record.session_id))||!enrolled.has(studentId)||!['present','absent','late','leave','excused'].includes(status))continue;
+  const old=latest.get(studentId),stamp=String(record.updated_at||record.marked_at||''),oldStamp=String(old?.updated_at||old?.marked_at||'');
+  if(!old||stamp>=oldStamp)latest.set(studentId,{...record,status});
  }
  const groups=chosen.map(c=>{
-  const secs=sections.filter(s=>s.class_id===c.id).sort((a,b)=>String(a.name||'').replace(/^section\s*/i,'').localeCompare(String(b.name||'').replace(/^section\s*/i,''),undefined,{numeric:true,sensitivity:'base'}));
+  const secs=sections.filter(s=>String(s.class_id)===String(c.id)).sort((a,b)=>String(a.name||'').replace(/^section\s*/i,'').localeCompare(String(b.name||'').replace(/^section\s*/i,''),undefined,{numeric:true,sensitivity:'base'}));
   return{name:String(c.name||'Class'),entries:secs.map(sec=>{
    const label=String(sec.name||'').trim().replace(/^section\s*/i,'')||'—';
-   const roster=students.filter(s=>s.class_id===c.id&&s.section_id===sec.id),marked=roster.map(s=>latest.get(s.id)).filter(Boolean);
+   const roster=students.filter(s=>String(s.class_id)===String(c.id)&&String(s.section_id)===String(sec.id)),marked=roster.map(s=>latest.get(s.id)).filter(Boolean);
    return{label,axisLabel:String(c.name||'Class')+' · '+label,total:roster.length,marked:marked.length,present:marked.filter(x=>x.status==='present').length,absent:marked.filter(x=>x.status==='absent').length,late:marked.filter(x=>x.status==='late').length,leave:marked.filter(x=>['leave','excused'].includes(x.status)).length};
   })};
  }).filter(group=>group.entries.length);

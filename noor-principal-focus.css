@@ -60,3 +60,8 @@ html[data-noor-mode="dark"] #workspace #noor-principal .pd-running-person{backgr
  #workspace #noor-principal .pd-running-open{min-width:22px;font-size:20px}
  #workspace #noor-principal .pd-running-person{gap:8px}
 }
+
+@media(max-width:760px){
+ #workspace #noor-principal .pd-secondary-svg.pd-secondary-compact{min-width:0}
+ #workspace #noor-principal .pd-secondary-compact text{font-size:19px}
+}

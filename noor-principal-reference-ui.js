@@ -10,16 +10,22 @@ function secondary(classes,sections,students,sessions,records,day,selectedClassI
   const word=name.match(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/);
   return word?words[word[1]]:(Number(c.sort_order)||9999);
  };
- const defaultIds=classes.filter(c=>{
-  const rank=numericRank(c),path=c.education_path||'school';
-  return path==='school'&&rank>=6&&rank<=10;
- }).map(c=>String(c.id));
- const chosenIds=new Set(Array.isArray(selectedClassIds)?selectedClassIds.map(String):defaultIds);
- const chosen=classes.filter(c=>c.is_active!==false&&chosenIds.has(String(c.id))).sort((a,b)=>numericRank(a)-numericRank(b)||String(a.name||'').localeCompare(String(b.name||''),undefined,{numeric:true,sensitivity:'base'}));
+ const isSchoolSecondary=c=>(c.education_path||'school')==='school'&&numericRank(c)>=6&&numericRank(c)<=10;
+ const selected=new Set((selectedClassIds||[]).map(String));
+ const active=classes.filter(c=>c.is_active!==false);
+ const standard=active.filter(isSchoolSecondary);
+ const schoolChart=standard.length>0||!active.some(c=>c.education_path==='university');
+ const chosen=active.filter(c=>isSchoolSecondary(c)||selected.has(String(c.id)));
+ if(schoolChart){
+  for(let grade=6;grade<=10;grade++){
+   if(!standard.some(c=>numericRank(c)===grade))chosen.push({name:'Class '+grade});
+  }
+ }
+ chosen.sort((a,b)=>numericRank(a)-numericRank(b)||String(a.name||'').localeCompare(String(b.name||''),undefined,{numeric:true,sensitivity:'base'}));
  if(!chosen.length)return '<p class="pd-empty">No secondary classes selected. Choose classes or streams in Settings → Secondary Attendance Classes.</p>';
  const validSessions=new Map(sessions.filter(x=>x.attendance_date===day&&['submitted','completed'].includes(String(x.status||'').toLowerCase())).map(x=>[String(x.id),x]));
  const groups=chosen.map(c=>{
-  const secs=sections.filter(s=>String(s.class_id)===String(c.id)).sort((a,b)=>String(a.name||'').replace(/^section\s+/i,'').localeCompare(String(b.name||'').replace(/^section\s+/i,''),undefined,{numeric:true,sensitivity:'base'}));
+  const secs=c.id==null?[]:sections.filter(s=>s.is_active!==false&&String(s.class_id)===String(c.id)).sort((a,b)=>String(a.name||'').replace(/^section\s+/i,'').localeCompare(String(b.name||'').replace(/^section\s+/i,''),undefined,{numeric:true,sensitivity:'base'}));
   return{name:String(c.name||'Class'),entries:secs.map(sec=>{
    const name=String(sec.name||'').trim().replace(/^section\s+/i,'');
    const label=/^[a-z]$/i.test(name)?name.toUpperCase():name||'—';
@@ -34,8 +40,7 @@ function secondary(classes,sections,students,sessions,records,day,selectedClassI
    const marked=[...latest.values()];
    return{label,axisLabel:String(c.name||'Class')+' · '+label,total:roster.length,marked:marked.length,present:marked.filter(x=>x.status==='present').length,absent:marked.filter(x=>x.status==='absent').length,late:marked.filter(x=>x.status==='late').length,leave:marked.filter(x=>['leave','excused'].includes(x.status)).length};
   })};
- }).filter(group=>group.entries.length);
- if(!groups.length)return '<p class="pd-empty">The selected classes do not have active sections yet. Add sections in Classes & Sections to show attendance.</p>';
+ });
  const entries=groups.flatMap(g=>g.entries),highest=Math.max(1,...entries.map(x=>Math.max(x.total,x.present,x.absent,x.late)));
  const roughStep=highest/5, magnitude=10**Math.floor(Math.log10(roughStep));
  const step=Math.max(1,([1,2,5,10].find(value=>value*magnitude>=roughStep)||10)*magnitude);
@@ -45,7 +50,8 @@ function secondary(classes,sections,students,sessions,records,day,selectedClassI
  const width=Math.max(300,left+groupsWidth+12);
  const extra=(width-left-12-groupsWidth)/groups.length;
  const scale=n=>plot*n/maximum;
- let svg='<svg class="pd-secondary-svg" viewBox="0 0 '+width+' 320" style="--pd-secondary-min-width:'+width+'px" role="img" aria-label="Secondary attendance grouped by selected class and section"><title>Actual submitted attendance by class and section</title>';
+ const compact=schoolChart&&groups.length===5&&groups.every(g=>g.entries.length<=2&&g.entries.every(entry=>/^[A-Z0-9]$/.test(entry.label)));
+ let svg='<svg class="pd-secondary-svg'+(compact?' pd-secondary-compact':'')+'" viewBox="0 0 '+width+' 320" style="--pd-secondary-min-width:'+width+'px" role="img" aria-label="Secondary attendance grouped by selected class and section"><title>Actual submitted attendance by class and section</title>';
  for(let i=0;i<=5;i++){
   const count=i*step,y=base-scale(count);
   svg+='<path d="M'+left+' '+y+'H'+(width-12)+'" stroke="currentColor" opacity=".16"/><text x="'+(left-10)+'" y="'+(y+4)+'" text-anchor="end" fill="currentColor" font-size="12">'+count+'</text>';
@@ -53,7 +59,8 @@ function secondary(classes,sections,students,sessions,records,day,selectedClassI
  svg+='<path d="M'+left+' '+(base-plot)+'V'+base+'H'+(width-12)+'" fill="none" stroke="currentColor" opacity=".36"/>';
  let start=left;
  for(const [groupIndex,group] of groups.entries()){
-  const groupWidth=widths[groupIndex]+extra,slot=groupWidth/group.entries.length;
+  const groupWidth=widths[groupIndex]+extra,slot=groupWidth/Math.max(1,group.entries.length);
+  if(!group.entries.length)svg+='<text x="'+(start+groupWidth/2)+'" y="266" text-anchor="middle" fill="currentColor" font-size="12">—<title>No sections configured</title></text>';
   for(let j=0;j<group.entries.length;j++){
    const section=group.entries[j],x=start+slot*(j+.5),num=section.marked?String(section.present):'—';
    svg+='<g><title>'+E(section.axisLabel)+': '+(section.marked?section.present+' present, '+section.absent+' absent, '+section.late+' late, '+section.leave+' on leave; '+section.marked+' marked of '+section.total:'Attendance not submitted; '+section.total+' enrolled')+'</title>';
@@ -72,10 +79,10 @@ function secondary(classes,sections,students,sessions,records,day,selectedClassI
  svg+='</svg>';
  const totals=entries.reduce((all,r)=>({total:all.total+r.total,present:all.present+r.present,marked:all.marked+r.marked,leave:all.leave+r.leave}),{total:0,present:0,marked:0,leave:0});
  const percent=totals.total?Math.round(1000*totals.present/totals.total)/10:0;
- return '<div class="pd-secondary-subhead"><span>'+E(groups.length===1?groups[0].name:selectedClassIds===null?'Classes 6–10':'Selected classes')+' · Section-wise</span><div class="pd-secondary-legend"><span><i class="present"></i>Present</span><span><i class="absent"></i>Absent</span><span><i class="late"></i>Late</span></div></div>'+
- '<div class="pd-secondary-scroll" tabindex="0" aria-label="Scroll to see all selected class and section attendance groups">'+svg+'</div>'+
+ return '<div class="pd-secondary-subhead"><span>'+E(schoolChart?'Classes 6–10':groups.length===1?groups[0].name:'Selected classes')+' · Section-wise</span><div class="pd-secondary-legend"><span><i class="present"></i>Present</span><span><i class="absent"></i>Absent</span><span><i class="late"></i>Late</span></div></div>'+
+ '<div class="pd-secondary-scroll" tabindex="0" aria-label="Attendance by class and section">'+svg+'</div>'+
  '<div class="pd-secondary-summary">'+(totals.marked?'Present: '+totals.present+' / '+totals.total+' <span aria-hidden="true">•</span> Attendance: '+percent+'%':'Attendance not submitted today')+'</div>'+
- '<p class="pd-muted">'+totals.marked+' marked · '+(totals.total-totals.marked)+' unmarked'+(totals.leave?' · '+totals.leave+' on leave':'')+' · Counts reflect real submitted records; unmarked is not absent.</p>';
+ '<p class="pd-muted">'+totals.marked+' marked · '+(totals.total-totals.marked)+' unmarked'+(totals.leave?' · '+totals.leave+' on leave':'')+(groups.some(group=>!group.entries.length)?' · — indicates missing sections or attendance':'')+'</p>';
 }
 function running(periods,teachers,classes,sections,runs,photos={}){
  if(!periods.length)return '<p class="pd-empty pd-running-empty">No periods are running right now. Only current school-time periods appear here.</p>';

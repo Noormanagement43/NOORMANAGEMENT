@@ -125,3 +125,16 @@ test('principal refresh accepts an unset secondary class preference and renders 
  assert.equal(nodes.get('#pd-errors').innerHTML,'');
  assert.equal((nodes.get('#pd-profile').innerHTML.match(/logo\.png/g)||[]).length,1);
 });
+
+test('secondary chart shows grades 6–10 with a saved Class 6 filter and missing groups',()=>{
+ const html=visual().secondary(
+  [...classes,{id:'class8',name:'Class 8'}],
+  [sections[0],{id:'b',name:'Section B',class_id:'class8'}],
+  [],[],[],'2026-12-02',['class6']
+ );
+ for(let grade=6;grade<=10;grade++)assert.ok(html.includes('>Class '+grade+'</text>'));
+ assert.match(html,/>B<\/text>/);
+ assert.match(html,/No sections configured/);
+ assert.match(html,/pd-secondary-compact/);
+ assert.match(html,/Attendance not submitted today/);
+});

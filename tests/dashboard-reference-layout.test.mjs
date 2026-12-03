@@ -11,7 +11,7 @@ test('all three dashboards use reference design components without inventing sch
  for(const [name,source] of [['student',student],['teacher',teacher],['principal',principal]]){
   assert.doesNotThrow(()=>new Script(source,{filename:name+'.js'}));
  }
- for(const item of ['sp-ref-hero','sp-ref-grid-top','sp-ref-grid-middle','sp-ref-grid-bottom','sp-ref-subject-bars','sp-ref-att-ring','sp-ref-period','sp-ref-action']){
+ for(const item of ['sp-student-id','sp-ref-grid-top','sp-ref-grid-middle','sp-ref-grid-bottom','sp-ref-subject-bars','sp-ref-att-ring','sp-ref-period','sp-ref-action']){
   assert.match(student,new RegExp(item));
  }
  assert.match(student,/No teacher-marked assessment results available yet/);

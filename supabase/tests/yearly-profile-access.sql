@@ -74,7 +74,31 @@ set local request.jwt.claim.sub='fe000000-0000-4000-8000-000000000002';
 do $$ begin
  assert not private.noor_group_access('fe100000-0000-4000-8000-000000000001','fe400000-0000-4000-8000-000000000004',false),'Old class access remains after rollover';
 end $$;
-select public.noor_select_student_section('fe100000-0000-4000-8000-000000000001','fe300000-0000-4000-8000-000000000005','fe400000-0000-4000-8000-000000000005');
+-- The assigned teacher can promote the previous roster in one transaction, including after rollover.
+set local role authenticated;
+set local request.jwt.claim.sub='fe000000-0000-4000-8000-000000000003';
+do $$ begin
+ assert public.noor_move_student_group('fe100000-0000-4000-8000-000000000001','fe400000-0000-4000-8000-000000000004','fe300000-0000-4000-8000-000000000005','fe400000-0000-4000-8000-000000000005')=1,'Class teacher did not move the assigned roster';
+ assert public.noor_move_student_group('fe100000-0000-4000-8000-000000000001','fe400000-0000-4000-8000-000000000004','fe300000-0000-4000-8000-000000000005','fe400000-0000-4000-8000-000000000005')=0,'Bulk retry moved students again';
+ begin
+  perform public.noor_move_student_group('fe100000-0000-4000-8000-000000000001','fe400000-0000-4000-8000-000000000005','fe300000-0000-4000-8000-000000000004','fe400000-0000-4000-8000-000000000004');
+  raise exception 'Teacher moved an unassigned section';
+ exception when insufficient_privilege then null; end;
+end $$;
+set local request.jwt.claim.sub='fe000000-0000-4000-8000-000000000002';
+insert into public.noor_student_report_details(institution_id,student_membership_id,admission_number)
+values('fe100000-0000-4000-8000-000000000001','fe200000-0000-4000-8000-000000000002','TEST-1');
+update public.noor_student_report_details set father_name='Test Parent'
+where student_membership_id='fe200000-0000-4000-8000-000000000002';
+do $$ begin
+ assert exists(select 1 from public.noor_student_report_details where student_membership_id='fe200000-0000-4000-8000-000000000002' and father_name='Test Parent'),'Student profile edit did not save';
+ begin
+  insert into public.noor_student_report_details(institution_id,student_membership_id,admission_number)
+  values('fe100000-0000-4000-8000-000000000002','fe200000-0000-4000-8000-000000000004','FORBIDDEN');
+  raise exception 'Student wrote another school profile';
+ exception when insufficient_privilege then null; end;
+end $$;
+reset role;
 -- Retry is idempotent; choosing another class is denied even while ON.
 select public.noor_select_student_section('fe100000-0000-4000-8000-000000000001','fe300000-0000-4000-8000-000000000005','fe400000-0000-4000-8000-000000000005');
 do $$ begin

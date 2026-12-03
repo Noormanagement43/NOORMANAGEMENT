@@ -97,3 +97,23 @@
 .nar-config-dialog fieldset{border-color:var(--rose-line,#d3cadf)}
 .nar-config-dialog :is(input,textarea,select){background:var(--paper,#fff);color:var(--ink,#352e37);border-color:var(--line,#e4dff0)}
 .nar-config-dialog [type=submit]{background:var(--berry,#6d6085);color:var(--paper,#fff)}
+
+#noor-annual-report-dialog .nar-layout{grid-template-columns:minmax(0,1fr)}
+.nar-compact-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 0}
+.nar-compact-summary>div{padding:8px 10px;border-radius:8px;background:var(--rose-soft,#f6eff3)}
+.nar-compact-summary dt,.nar-coverage{font-size:12px}
+.nar-compact-summary dd{margin:4px 0 0;font-weight:700}
+.nar-approvals,.nar-upload-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.nar-approvals figure{margin:0;text-align:center;font-size:12px}
+.nar-approvals img{display:block;width:130px;height:54px;object-fit:contain;background:white;border-radius:4px}
+.nar-upload-actions{justify-content:center;margin:8px 12px}
+.nar-upload{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border:1px solid var(--line,#ded2d8);border-radius:8px;cursor:pointer}
+.nar-upload:focus-within{outline:2px solid var(--berry,#6d2946)}
+.nar-upload input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+@media(max-width:600px){
+ #noor-annual-report-dialog .nar-report-content{padding:12px}
+ #noor-annual-report-dialog .nar-attendance-paper .nar-table{min-width:0;table-layout:fixed}
+ #noor-annual-report-dialog .nar-attendance-paper .nar-table :is(th,td){padding:6px 3px;font-size:11px;white-space:normal;overflow-wrap:normal}
+ #noor-annual-report-dialog .nar-actions{gap:8px;padding:8px}
+ .nar-compact-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

@@ -31,7 +31,7 @@ function contents(d,type){
  const rows=attendance?monthRows(d).map(x=>[x.name,x.working,x.present,x.absent,x.late,x.leave,x.unmarked,x.working===x.unmarked?'':pct(x.present,x.working-x.unmarked)]):d.subjects.map(s=>[s.name,...keys.map(k=>s[k]?(k==='weekly'||k==='monthly'?s[k].pct+'%':s[k].got+'/'+s[k].max):''),grade(s[last]?.pct??null)]);
  const summary=attendance?[
    ['Total working days',d.summary.working],['Present',d.summary.present],['Absent',d.summary.absent],['Late',d.summary.late],['Unmarked (not absent)',d.summary.unmarked],['Recorded attendance %',d.summary.pct??'Not available'],['School holidays excluded',d.holidays]
- ]:[['Final term marks',d.final.max?d.final.got+'/'+d.final.max:'Not recorded'],['Final percentage',d.final.pct??'Not available'],['Class rank',d.annualRank??'Not recorded'],['Recorded assessments',d.marksCount],['Teacher remark',d.remarks||'No remark recorded']];
+ ]:[['Final term marks',d.final.max?d.final.got+'/'+d.final.max:'Not recorded'],['Final percentage',d.final.pct??'Not available'],['Class rank',(d.final.max?d.annualRank:null)??'Not recorded'],['Recorded assessments',d.marksCount],['Teacher remark',d.remarks||'No remark recorded']];
  return {attendance,school,student,group,year,title:attendance?'Annual Attendance Report':'Annual Marks Report',period:d.year.start_date+' to '+d.year.end_date,headers,rows,summary,note:attendance?'Working days exclude school closures and configured non-working weekdays. Unmarked registers are not absences.':'Only recorded marks are included. Empty scores are not estimated.'};
 }
 const cat=parts=>{const len=parts.reduce((n,p)=>n+p.length,0),out=new Uint8Array(len);let off=0;for(const p of parts){out.set(p,off);off+=p.length;}return out;};
@@ -81,15 +81,22 @@ function docx(d,type){
  const x=contents(d,type);
  const p=(v,style='Normal')=>'<w:p><w:pPr><w:pStyle w:val="'+style+'"/></w:pPr><w:r><w:t xml:space="preserve">'+esc(v)+'</w:t></w:r></w:p>';
  const tr=(values,head=false)=>'<w:tr>'+values.map(v=>'<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:shd w:fill="'+(head?'F4DDE6':'FFFFFF')+'"/></w:tcPr><w:p><w:r>'+(head?'<w:rPr><w:b/></w:rPr>':'')+'<w:t xml:space="preserve">'+esc(v)+'</w:t></w:r></w:p></w:tc>').join('')+'</w:tr>';
+ const images=(d.approvals||[]).filter(Boolean);
+ const media=Object.fromEntries(images.map((image,i)=>['word/media/approval-'+i+'.jpg',image.bytes]));
+ const pictures=images.map((image,i)=>{
+  const scale=Math.min(130/image.width,54/image.height),cx=Math.round(image.width*scale*12700),cy=Math.round(image.height*scale*12700),id=i+1;
+  return '<w:p><w:r><w:drawing><wp:inline><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+id+'" name="'+esc(image.label)+'"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="'+id+'" name="Approval image"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="approval'+i+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>'+p(image.label);
+ }).join('');
+ const related='<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="reportStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'+images.map((_,i)=>'<Relationship Id="approval'+i+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/approval-'+i+'.jpg"/>').join('')+'</Relationships>';
  const body=p(x.school,'Title')+p(x.title,'Heading1')+p('Student: '+x.student+'  |  Class / Section: '+x.group+'  |  Roll: '+(d.s.roll_number||'—'))+p('Academic year: '+x.year+'  |  '+x.period)+
  '<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="D8B5C5"/><w:bottom w:val="single" w:sz="4" w:color="D8B5C5"/><w:insideH w:val="single" w:sz="4" w:color="E2CFD8"/></w:tblBorders></w:tblPr>'+tr(x.headers,true)+x.rows.map(r=>tr(r)).join('')+'</w:tbl>'+
- p('Summary','Heading2')+x.summary.map(([k,v])=>p(k+': '+v)).join('')+p(x.note)+p('Generated from saved school records · '+x.period);
- const document='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+'<w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/><w:pgMar w:top="800" w:right="650" w:bottom="800" w:left="650"/></w:sectPr></w:body></w:document>';
+ p('Summary','Heading2')+x.summary.map(([k,v])=>p(k+': '+v)).join('')+p(x.note)+pictures;
+ const document='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>'+body+'<w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/><w:pgMar w:top="800" w:right="650" w:bottom="800" w:left="650"/></w:sectPr></w:body></w:document>';
  const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Aptos" w:hAnsi="Aptos"/><w:sz w:val="20"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:b/><w:color w:val="5A233C"/><w:sz w:val="34"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/><w:color w:val="7E4360"/><w:sz w:val="28"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:rPr><w:b/><w:color w:val="7E4360"/><w:sz w:val="24"/></w:rPr></w:style></w:styles>';
  return zip({
- '[Content_Types].xml':'<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>',
+ '[Content_Types].xml':'<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>',
  '_rels/.rels':'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
- 'word/document.xml':document,'word/styles.xml':styles
+ 'word/document.xml':document,'word/styles.xml':styles,'word/_rels/document.xml.rels':related,...media
  });
 }
 function pdf(d,type){
@@ -112,12 +119,26 @@ function pdf(d,type){
  };
  nextPage();line(x.school,17,28);line(x.title+' · '+x.year,13,24);line('Student: '+x.student+' | '+x.group+' | Roll: '+(d.s.roll_number||'—'),10,20);line(x.period,9,28);row(x.headers,true);x.rows.forEach(r=>row(r));
  if(y<165)nextPage();y-=20;line('SUMMARY',12,23);x.summary.forEach(([k,v])=>{if(y<55)nextPage();line(k+': '+v,10,17)});
- if(y<65)nextPage();line(x.note,8,16);pages.push(commands);
+ if(y<65)nextPage();line(x.note,8,16);
+ const images=(d.approvals||[]).filter(Boolean);
+ if(images.length){
+  if(y<120)nextPage();
+  images.forEach((image,i)=>{
+   const scale=Math.min(130/image.width,54/image.height),width=image.width*scale,height=image.height*scale,left=LM+i*160;
+   commands+='q '+width+' 0 0 '+height+' '+left+' '+(y-60)+' cm /Approval'+i+' Do Q\n'+command(image.label,left,y-75,9);
+  });
+ }
+ pages.push(commands);
  const objects=[null,'<< /Type /Catalog /Pages 2 0 R >>',null,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];let n=4,kids=[];
- for(const page of pages){const pageId=n++,contentId=n++;kids.push(pageId+' 0 R');objects[pageId]='<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R >> >> /Contents '+contentId+' 0 R >>';objects[contentId]='<< /Length '+enc.encode(page).length+' >>\nstream\n'+page+'endstream';}
+ const resources=images.map((image,i)=>{
+  const id=n++;
+  objects[id]=cat([enc.encode('<< /Type /XObject /Subtype /Image /Width '+image.width+' /Height '+image.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+image.bytes.length+' >>\nstream\n'),image.bytes,enc.encode('\nendstream')]);
+  return '/Approval'+i+' '+id+' 0 R';
+ }).join(' ');
+ for(const page of pages){const pageId=n++,contentId=n++;kids.push(pageId+' 0 R');objects[pageId]='<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R >>'+(resources?' /XObject << '+resources+' >>':'')+' >> /Contents '+contentId+' 0 R >>';objects[contentId]='<< /Length '+enc.encode(page).length+' >>\nstream\n'+page+'endstream';}
  objects[2]='<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+pages.length+' >>';
  const parts=[enc.encode('%PDF-1.4\n')],offsets=[0];let off=parts[0].length;
- for(let i=1;i<objects.length;i++){const b=enc.encode(i+' 0 obj\n'+objects[i]+'\nendobj\n');offsets.push(off);parts.push(b);off+=b.length;}
+ for(let i=1;i<objects.length;i++){const b=cat([enc.encode(i+' 0 obj\n'),typeof objects[i]==='string'?enc.encode(objects[i]):objects[i],enc.encode('\nendobj\n')]);offsets.push(off);parts.push(b);off+=b.length;}
  const xref=off;let end='xref\n0 '+objects.length+'\n0000000000 65535 f \n';
  for(let i=1;i<objects.length;i++)end+=String(offsets[i]).padStart(10,'0')+' 00000 n \n';
  end+='trailer\n<< /Root 1 0 R /Size '+objects.length+' >>\nstartxref\n'+xref+'\n%%EOF';

@@ -95,10 +95,35 @@ function reportHTML(d,type){
  const columns=attendance?['Month','Working Days','Days Present','Attendance']:['Subjects',...examKeys(d.cfg).map(k=>d.cfg.exam_labels[k]||k),'Grade'];
  const rows=attendance?monthRows(d).map(x=>[x.name,x.working||'—',x.working?x.present:'—',x.working!==x.unmarked?per(x.present,x.working-x.unmarked)+'%'+(x.unmarked?' *':''):'—']):d.subjects.map(x=>[x.name,...examKeys(d.cfg).map(k=>x[k]?(k==='weekly'||k==='monthly'?x[k].pct+'%':x[k].got+'/'+x[k].max):'—'),grade(x[finalKey(d.cfg)]?.pct??null)]);
  const table='<table class="nar-table"><thead><tr>'+columns.map(x=>'<th>'+E(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(x=>'<tr>'+x.map(y=>'<td>'+E(y)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
- const aside=attendance?'<h3>TERM BRIEF</h3><p>Present: '+d.summary.present+'</p><p>Absent: '+d.summary.absent+'</p><p>Late: '+d.summary.late+'</p><p>Unmarked: '+d.summary.unmarked+'</p><p>School holidays excluded: '+d.holidays+'</p><small>Working days = weekdays minus region holidays and principal or class closures. Present days come only from saved teacher attendance. Missing registers are not absences.</small>':'<h3>ACADEMIC BRIEF</h3><p>Assessments: '+d.marksCount+'</p><p>'+E(d.cfg.exam_labels[finalKey(d.cfg)])+' subjects graded: '+d.subjects.filter(x=>x[finalKey(d.cfg)]).length+'</p><h3>Teacher’s Remark</h3><p>'+E(d.remarks||'No remarks recorded.')+'</p><small>Grades are indicative until school policy is configured.</small>';
- const summary=attendance?'Total Working Days: '+d.summary.working+' | Days Present: '+d.summary.present+' | Recorded Attendance: '+(d.summary.pct==null?'—':d.summary.pct+'%')+' | Unmarked: '+d.summary.unmarked:'Final Term Marks: '+(d.final.max?d.final.got+'/'+d.final.max:'Not recorded')+' | Final Term Percentage: '+(d.final.pct==null?'—':d.final.pct+'%')+' | Class Rank: '+(d.annualRank==null?'—':d.annualRank);
- return '<article class="nar-paper"><div class="nar-report-content">'+header+'<h3 class="nar-section-title">'+(attendance?'YEARLY ATTENDANCE SUMMARY':'TERM-WISE & PERIODIC ACADEMIC PERFORMANCE')+'</h3><div class="nar-layout"><main>'+table+(!rows.length?'<p>No marks have been recorded yet.</p>':'')+'</main><aside>'+aside+'</aside></div><div class="nar-summary"><b>'+(attendance?'ATTENDANCE SUMMARY':'PROGRESS SUMMARY')+'</b><p>'+E(summary)+'</p></div><footer>Generated from recorded school data · '+E(d.year.start_date)+' to '+E(d.year.end_date)+'<span>Class Teacher Signature: ______________</span></footer></div></article>';
+ const stats=attendance?[
+  ['Working days',d.summary.working],['Present',d.summary.present],['Absent',d.summary.absent],
+  ['Late',d.summary.late],['Unmarked',d.summary.unmarked],['Recorded attendance',d.summary.pct==null?'—':d.summary.pct+'%']
+ ]:d.final.max?[
+  ['Final marks',d.final.got+'/'+d.final.max],['Final percentage',d.final.pct+'%'],...(d.annualRank==null?[]:[['Class rank',d.annualRank]])
+ ]:[];
+ const summary=stats.length?'<dl class="nar-compact-summary">'+stats.map(([label,value])=>'<div><dt>'+E(label)+'</dt><dd>'+E(value)+'</dd></div>').join('')+'</dl>':'';
+ const approvals=(d.approvals||[]).filter(Boolean).map(image=>'<figure><img src="'+E(image.url)+'" alt="'+E(image.label)+'"><figcaption>'+E(image.label)+'</figcaption></figure>').join('');
+ return '<article class="nar-paper'+(attendance?' nar-attendance-paper':'')+'"><div class="nar-report-content">'+header+
+  '<div class="nar-layout"><main>'+table+(!rows.length?'<p>No marks have been recorded yet.</p>':'')+'</main></div>'+summary+
+  (attendance&&d.summary.unmarked?'<p class="nar-coverage">Attendance % uses marked days.</p>':'')+
+  (!attendance&&d.remarks?'<p class="nar-coverage"><strong>Teacher’s remark</strong> '+E(d.remarks)+'</p>':'')+
+  (approvals?'<footer class="nar-approvals">'+approvals+'</footer>':'')+'</div></article>';
 }
+async function approvalImage(file,label){
+ if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5*1024*1024)throw Error('Choose a PNG, JPG or WebP image up to 5 MB.');
+ const source=URL.createObjectURL(file);
+ try{
+  const image=new Image();image.src=source;await image.decode();
+  const scale=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  const url=canvas.toDataURL('image/jpeg',.92);
+  return {label,url,width:canvas.width,height:canvas.height,bytes:Uint8Array.from(atob(url.split(',')[1]),ch=>ch.charCodeAt(0))};
+ }finally{URL.revokeObjectURL(source);}
+}
+
 function exportReport(d,type,format){
  if(window.NOOR_PLATFORM_ACCESS&&!window.NOOR_PLATFORM_ACCESS.allowed('annual_cards'))throw Error('Annual reports are disabled.');
  if(!active(d.c))throw Error('Account changed. Sign in again.');
@@ -110,10 +135,23 @@ async function open(s,group,initialType='attendance',openEditor=false){
  document.getElementById('noor-annual-report-dialog')?.remove();
  const dlg=document.createElement('dialog');dlg.id='noor-annual-report-dialog';dlg.className='nar-dialog';dlg.innerHTML='<header class="nar-modal-top"><b>Annual Student Reports</b><button type="button" data-close aria-label="Close">✕</button></header><div data-report role="status">Loading saved attendance and marks…</div>';
  document.body.append(dlg);dlg.querySelector('[data-close]').onclick=()=>dlg.close();dlg.addEventListener('close',()=>dlg.remove());dlg.showModal();
- try{const d=await load(c,s);if(!active(c)||!dlg.isConnected)return;let type=initialType==='marks'?'marks':'attendance';const render=()=>{
+ try{const d=await load(c,s);if(!active(c)||!dlg.isConnected)return;let type=initialType==='marks'?'marks':'attendance';d.approvals=[];const render=()=>{
  const target=dlg.querySelector('[data-report]');
+ const uploads=[c.teacher?'Teacher signature':'',c.principal||c.teacher?'School stamp':''];
+ const uploadControls=uploads.map((label,i)=>label?'<label class="nar-upload">'+(d.approvals[i]?'Replace ':'Upload ')+E(label.toLowerCase())+'<input type="file" accept="image/png,image/jpeg,image/webp" data-approval="'+i+'"></label>':'').join('');
  target.innerHTML='<nav class="nar-tabs"><button data-type="attendance" aria-pressed="'+(type==='attendance')+'">Annual Attendance Report</button><button data-type="marks" aria-pressed="'+(type==='marks')+'">Annual Marks Report</button></nav>'+reportHTML(d,type)+
- '<div class="nar-actions"><strong>Open report:</strong><button data-export="pdf">↓ PDF</button><button type="button" data-export="word" aria-label="Download Word" title="Download Word" style="min-width:44px;min-height:44px">'+window.NOOR_REPORT_FILES.formatIcon('word')+'</button><button type="button" data-export="excel" aria-label="Download Excel" title="Download Excel" style="min-width:44px;min-height:44px">'+window.NOOR_REPORT_FILES.formatIcon('excel')+'</button>'+(type==='marks'?'<button data-add-marks>Add / Upload Marks</button>':'')+(c.principal?'<button data-settings>Principal Settings</button>':'')+'</div><p class="nar-note">One click downloads a real PDF, editable Word document, or Excel workbook. Only recorded school data appears; holidays marked by school leadership are excluded.</p><p role="status" data-status></p>';
+ '<div class="nar-actions"><button data-export="pdf">↓ PDF</button><button type="button" data-export="word" aria-label="Download Word" title="Download Word" style="min-width:44px;min-height:44px">'+window.NOOR_REPORT_FILES.formatIcon('word')+'</button><button type="button" data-export="excel" aria-label="Download Excel" title="Download Excel" style="min-width:44px;min-height:44px">'+window.NOOR_REPORT_FILES.formatIcon('excel')+'</button>'+(type==='marks'?'<button data-add-marks>Add / Upload Marks</button>':'')+(c.principal?'<button data-settings>Principal Settings</button>':'')+'</div>'+(uploadControls?'<div class="nar-upload-actions">'+uploadControls+'</div>':'')+'<p role="status" data-status></p>';
+ target.querySelectorAll('[data-approval]').forEach(input=>input.onchange=async()=>{
+  const file=input.files?.[0],i=Number(input.dataset.approval),label=uploads[i];
+  if(!file||!label||!active(c))return;
+  input.disabled=true;
+  try{
+   const image=await approvalImage(file,label);
+   if(!active(c)||!dlg.isConnected)return;
+   d.approvals[i]=image;render();
+   target.querySelector('[data-status]').textContent=label+' added to this report.';
+  }catch(error){if(input.isConnected){target.querySelector('[data-status]').textContent=error.message;input.value='';input.disabled=false;}}
+ });
  target.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{type=b.dataset.type;render();});
  target.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>{try{exportReport(d,type,b.dataset.export);target.querySelector('[data-status]').textContent='Report downloaded.';}catch(e){target.querySelector('[data-status]').textContent=e.message;}});
  target.querySelector('[data-settings]')?.addEventListener('click',()=>editSettings(c));target.querySelector('[data-add-marks]')?.addEventListener('click',()=>markEntry(d));};render();if(openEditor&&active(c)&&dlg.isConnected)markEntry(d);

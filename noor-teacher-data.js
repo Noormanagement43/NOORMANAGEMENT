@@ -67,33 +67,56 @@ async function rosterPhotos(db,students){return Promise.all(students.map(async s
 async function attendance(initialGroup=null){
  const host=document.getElementById('view-attendance');if(!host)return;const version=++registerVersion;host.innerHTML=shell('Take Attendance','<p>Loading your class…</p>');
  try{const c=await context(),assigned=await assignments(c);if(version!==registerVersion)return;
- host.innerHTML=shell('Take Attendance','<div class="ta-panel"><div class="ta-fields"><label>My class / section<select data-group>'+assigned.map(x=>'<option value="'+E(x.group_id)+'">'+E(x.class_label)+'</option>').join('')+'</select></label><label>Date<input data-date type="date" value="'+day()+'" max="'+day()+'"></label></div></div><form class="ta-panel" data-register><div class="ta-register-heading"><h2>Student Attendance</h2><div data-attendance-summary aria-live="polite"></div></div><div class="ta-mobile-quickbar"><label><span class="sr-only">Find student</span><input type="search" data-find-student placeholder="Search student or roll number" aria-label="Search student"></label><button type="button" data-mark-everyone-present>Mark all Present</button></div><div data-roster></div><p role="status" data-status></p><div class="ta-savebar"><span data-marked-progress aria-live="polite">0 marked</span><button class="ta-primary" type="submit" disabled>Save attendance</button></div></form>');
- host.querySelector('[data-back]').onclick=()=>A().openView('overview');const form=host.querySelector('form'),group=host.querySelector('[data-group]'),date=host.querySelector('[data-date]'),roster=host.querySelector('[data-roster]'),msg=host.querySelector('[data-status]'),button=form.querySelector('[type=submit]');let students=[],request=0;
+ const schoolDate=window.NOOR_SHARED_TIMETABLE.schoolDay(c.school.timezone);
+ host.innerHTML=shell('Take Attendance','<div class="ta-panel"><div class="ta-fields"><label>My class / section<select data-group>'+assigned.map(x=>'<option value="'+E(x.group_id)+'">'+E(x.class_label)+'</option>').join('')+'</select></label><label>Date<input data-date type="date" value="'+schoolDate+'" max="'+schoolDate+'"></label></div></div><form class="ta-panel" data-register><div class="ta-register-heading"><h2>Student Attendance</h2><div data-attendance-summary aria-live="polite"></div></div><div class="ta-mobile-quickbar"><label><span class="sr-only">Find student</span><input type="search" data-find-student placeholder="Search student or roll number" aria-label="Search student"></label><button type="button" data-mark-everyone-present>Mark all Present</button></div><p data-search-count role="status" hidden></p><button type="button" class="ta-soft" data-clear-roster-search hidden>Clear search</button><div data-roster></div><p role="status" data-status></p><button type="button" class="ta-soft" data-discard-register hidden>Discard draft</button><div class="ta-savebar"><span data-marked-progress aria-live="polite">0 marked</span><button class="ta-primary" type="submit" disabled>Save attendance</button></div></form>');
+ host.querySelector('[data-back]').onclick=()=>A().openView('overview');const form=host.querySelector('form'),group=host.querySelector('[data-group]'),date=host.querySelector('[data-date]'),roster=host.querySelector('[data-roster]'),msg=host.querySelector('[data-status]'),button=form.querySelector('[type=submit]');let students=[],request=0,saving=false,loadedKey='',savedMarks=[];
  if(initialGroup){if(!assigned.some(x=>x.group_id===initialGroup))throw Error('Choose your assigned class or section.');group.value=initialGroup;}
  const search=host.querySelector('[data-find-student]'),quick=host.querySelector('[data-mark-everyone-present]');
+ const count=host.querySelector('[data-search-count]'),clear=host.querySelector('[data-clear-roster-search]'),discard=host.querySelector('[data-discard-register]');
+ const key=()=>JSON.stringify(['noor-register-draft',c.school.id,c.userId,group.value,date.value]);
+ const checked=()=>[...form.querySelectorAll('input[data-student]:checked')];
+ function draft(key){try{const marks=JSON.parse(sessionStorage.getItem(key)||'[]');return Array.isArray(marks)?marks:[];}catch{return [];}}
+ function removeDraft(key){try{sessionStorage.removeItem(key);}catch{}}
+ function remember(){
+  if(!loadedKey||saving||A().user?.id!==c.userId||A().schoolId!==c.school.id)return;
+  try{
+   sessionStorage.setItem(loadedKey,JSON.stringify(checked().map(input=>({student_membership_id:input.dataset.student,attendance_status:input.value}))));
+   discard.hidden=false;
+   msg.textContent='Draft kept in this tab. Save attendance to submit it.';
+  }catch{msg.textContent='Unsaved changes. Keep this page open and retry Save attendance.';}
+ }
  function filterStudents(){
   const q=search.value.trim().toLowerCase();
-  roster.querySelectorAll('tbody tr').forEach(row=>{row.hidden=!!q&&!row.textContent.toLowerCase().includes(q);});
+  let visible=0;
+  roster.querySelectorAll('tbody tr').forEach((row,i)=>{
+   const student=students[i];
+   row.hidden=Boolean(q)&&![student?.name,student?.roll_number].some(value=>String(value??'').toLowerCase().includes(q));
+   if(!row.hidden)visible++;
+  });
+  count.hidden=clear.hidden=!q;
+  count.textContent=visible?visible+' of '+students.length+' students':'No students match your search.';
  }
  search.addEventListener('input',filterStudents);
+ clear.onclick=()=>{search.value='';search.dispatchEvent(new Event('input',{bubbles:true}));search.focus();};
+ discard.onclick=()=>{removeDraft(loadedKey);roster.innerHTML=attendanceTable(students,savedMarks);discard.hidden=true;filterStudents();updateSummary();msg.textContent='Draft discarded. Showing saved attendance.';};
  quick.addEventListener('click',()=>{
-  if(!students.length)return;
+  if(!students.length||saving)return;
   if(quick.dataset.confirm!=='yes'){quick.dataset.confirm='yes';quick.textContent='Confirm: All Present';msg.textContent='Review absences before saving. Tap again to mark everyone Present.';return;}
   quick.dataset.confirm='';quick.textContent='Mark all Present';
-  roster.querySelectorAll('input[data-student][value="present"]').forEach(input=>{input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));});
-  msg.textContent='All selected Present locally. Adjust Absent/Late/Leave before Save attendance.';
+  roster.querySelectorAll('input[data-student][value="present"]').forEach(input=>{input.checked=true;});
+  updateSummary();remember();
  });
  
- async function refresh(){const n=++request;button.disabled=true;students=[];if(!group.value){roster.textContent='No saved class selection. Ask your principal to review your class assignment.';return;}roster.textContent='Loading enrolled students…';msg.textContent='';try{
+ async function refresh(){const n=++request;button.disabled=true;quick.disabled=true;discard.hidden=true;loadedKey='';students=[];search.value='';button.textContent='Save attendance';filterStudents();if(!group.value){roster.textContent='No saved class selection. Ask your principal to review your class assignment.';return;}roster.textContent='Loading enrolled students…';msg.textContent='';try{
  const report=await c.db.rpc('noor_class_performance',{p_institution:c.school.id,p_group:group.value,p_from:date.value,p_to:date.value});if(report.error)throw report.error;
  const saved=await c.db.from('class_sessions').select('id').eq('institution_id',c.school.id).eq('academic_group_id',group.value).eq('title','Daily class attendance').gte('starts_at',date.value+'T00:00:00'+offset(c.school.timezone,date.value)).lte('starts_at',date.value+'T23:59:59'+offset(c.school.timezone,date.value)).limit(1);if(saved.error)throw saved.error;
  let marks=[];if(saved.data?.length){const old=await rows(()=>c.db.from('attendance_records').select('id,student_membership_id,attendance_status').eq('institution_id',c.school.id).eq('session_id',saved.data[0].id).order('id'));marks=old;}
  if(n!==request||version!==registerVersion||A().user?.id!==c.userId)return;students=report.data.students||[];
- const withPhotos=await rosterPhotos(c.db,students);if(n!==request||version!==registerVersion||A().user?.id!==c.userId||A().schoolId!==c.school.id)return;students=withPhotos;roster.innerHTML=attendanceTable(students,marks);filterStudents();quick.dataset.confirm='';quick.textContent='Mark all Present';updateSummary();button.disabled=!students.length;
+ const withPhotos=await rosterPhotos(c.db,students);if(n!==request||version!==registerVersion||A().user?.id!==c.userId||A().schoolId!==c.school.id)return;students=withPhotos;loadedKey=key();savedMarks=marks;const pending=draft(loadedKey);roster.innerHTML=attendanceTable(students,[...marks,...pending]);discard.hidden=!pending.length;quick.disabled=!students.length;if(pending.length)msg.textContent='Draft restored. Review and save attendance.';filterStudents();quick.dataset.confirm='';quick.textContent='Mark all Present';updateSummary();button.disabled=!students.length;
  }catch(e){if(n===request){roster.textContent='Could not load attendance: '+e.message;}}}
  group.onchange=refresh;date.onchange=refresh;
  function updateSummary(){const selected=[...form.querySelectorAll('input[data-student]:checked')];host.querySelector('[data-marked-progress]').textContent=selected.length+' of '+students.length+' marked';host.querySelector('[data-attendance-summary]').innerHTML='<span class="ta-count">'+students.length+' Students</span>'+attendanceStatuses.map(status=>'<span class="ta-count '+status+'">'+selected.filter(x=>x.value===status).length+' '+status[0].toUpperCase()+status.slice(1)+'</span>').join('')+'<span class="ta-count">'+Math.max(0,students.length-selected.length)+' Unmarked</span>';}
- roster.onchange=e=>{if(e.target.matches('input[data-student]')){updateSummary();msg.textContent='Unsaved changes — review and save attendance.';}};
+ roster.onchange=e=>{if(e.target.matches('input[data-student]')){updateSummary();remember();}};
  roster.addEventListener('click',event=>{
   const cell=event.target.closest('.ta-status-cell');
   if(!cell||event.target.closest('label,input'))return;
@@ -102,7 +125,7 @@ async function attendance(initialGroup=null){
   radio.checked=true;
   radio.dispatchEvent(new Event('change',{bubbles:true}));
  });
- form.onsubmit=async e=>{e.preventDefault();button.disabled=true;group.disabled=date.disabled=true;msg.textContent='Saving all attendance marks…';try{if(A().user?.id!==c.userId||A().schoolId!==c.school.id)throw Error('Account changed. Reopen attendance.');const records=attendanceRecords(form,students);form.querySelectorAll('input[data-student]').forEach(input=>input.disabled=true);const r=await c.db.rpc('noor_save_class_register',{p_institution:c.school.id,p_group:group.value,p_date:date.value,p_records:records});if(r.error)throw r.error;if(r.data?.count!==students.length)throw Error('Attendance save was incomplete.');msg.textContent='✓ '+r.data.count+' students saved. Principal and My Class now use these records.';window.dispatchEvent(new CustomEvent('noor:attendance-saved'));}catch(ex){msg.textContent='Not saved: '+ex.message;}finally{button.disabled=!students.length;group.disabled=date.disabled=false;form.querySelectorAll('input[data-student]').forEach(input=>input.disabled=false);}};
+ form.onsubmit=async e=>{e.preventDefault();if(saving||!loadedKey)return;saving=true;button.disabled=group.disabled=date.disabled=quick.disabled=discard.disabled=true;const submittingKey=loadedKey;msg.textContent='Saving all attendance marks…';try{if(A().user?.id!==c.userId||A().schoolId!==c.school.id)throw Error('Account changed. Reopen attendance.');const records=attendanceRecords(form,students);form.querySelectorAll('input[data-student]').forEach(input=>input.disabled=true);const r=await c.db.rpc('noor_save_class_register',{p_institution:c.school.id,p_group:group.value,p_date:date.value,p_records:records});if(r.error)throw r.error;if(r.data?.count!==students.length)throw Error('Attendance save was incomplete.');removeDraft(submittingKey);discard.hidden=true;savedMarks=records.map(mark=>({...mark,attendance_status:mark.status}));button.textContent='Save attendance';msg.textContent='✓ '+r.data.count+' students saved. Principal and My Class now use these records.';window.dispatchEvent(new CustomEvent('noor:attendance-saved'));}catch(ex){msg.textContent='Could not save attendance. '+ex.message;button.textContent='Retry save';}finally{saving=false;button.disabled=quick.disabled=!students.length;group.disabled=date.disabled=discard.disabled=false;form.querySelectorAll('input[data-student]').forEach(input=>input.disabled=false);}};
  await refresh();
  
  }catch(e){host.innerHTML=shell('Take Attendance','<p>'+E(e.message)+'</p>');}

@@ -61,3 +61,10 @@
  #workspace #view-attendance .ta-savebar .ta-primary{padding:12px 16px}
  #workspace #view-attendance .ta-count{font-size:11px;padding:7px 8px}
 }
+
+#workspace #view-attendance :is(.ta-register tr,[data-search-count],[data-clear-roster-search],[data-discard-register])[hidden]{display:none!important}
+@media(max-width:760px){
+ #workspace #view-attendance .ta-savebar{bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+ body:has(#view-attendance.active [data-register]) #noorFloatingAI{display:none!important}
+ #workspace #view-attendance :is([data-clear-roster-search],[data-discard-register]){min-height:44px}
+}

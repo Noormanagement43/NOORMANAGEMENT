@@ -200,3 +200,7 @@ html[data-noor-mode=dark] #workspace #view-overview .noor-t4 .nt-period-summary 
  #workspace #view-overview .noor-t4 .nt-subject-icon .np-icon{width:16px;height:16px}
  #workspace #view-overview .noor-t4 .nt-period:before{display:grid!important}
 }
+
+@media(max-width:760px){
+ #workspace #view-overview .noor-t4 .nt-period-start{min-height:44px}
+}

@@ -36,7 +36,7 @@ async function open({topic,text,beforeOpen=()=>{}}){
  async function choose(group){const token=++request;if(!guard()||!all.some(g=>g.id===group.id))return;
  try{await context();if(!guard()||token!==request)return;
  if(topic==='attendance'){
- if(role(c.membership.role)==='teacher'){A().openView('attendance');await window.NOOR_TEACHER_DATA.attendance(group.id);}else await window.NOOR_MANAGER_WORKSPACE.openAttendance(group.id);if(guard())d.close();return;
+ if(role(c.membership.role)==='teacher'){A().openView('attendance',false,group.id);}else await window.NOOR_MANAGER_WORKSPACE.openAttendance(group.id);if(guard())d.close();return;
  }
  msg.textContent='Finding the student in '+group.class_label+'…';body.replaceChildren();const today=window.NOOR_SHARED_TIMETABLE.schoolDay(c.school.timezone),r=await c.db.rpc('noor_class_performance',{p_institution:c.school.id,p_group:group.id,p_from:today.slice(0,4)+'-01-01',p_to:today});if(r.error)throw r.error;if(!guard()||token!==request)return;
  const students=(r.data?.students||[]).filter(s=>!parts.roll||String(s.roll_number||'').trim().replace(/^0+(?=\d)/,'')===parts.roll.replace(/^0+(?=\d)/,''));

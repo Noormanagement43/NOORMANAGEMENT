@@ -17,9 +17,24 @@ function reportList(host,a,allowed,leadership,assignedGroups){
  const uid=a.user.id,sid=a.schoolId,classes=allowed.filter(g=>g.group_type==='class');
  const current=()=>A().user?.id===uid&&A().schoolId===sid&&host.isConnected;
  let type='marks',students=[],group=null,request=0;
- host.innerHTML='<section class="nar-list-page"><h1>Annual Reports</h1><nav class="nar-list-tabs" aria-label="Report type"><button type="button" data-report-type="marks" aria-pressed="true">Annual Marks</button><button type="button" data-report-type="attendance" aria-pressed="false">Annual Attendance</button></nav><div class="nar-list-filters"><label>Class<select data-class><option value="">Choose class</option>'+classes.map(g=>'<option value="'+E(g.id)+'">'+E(g.name)+'</option>').join('')+'</select></label><label>Section<select data-section></select></label><label>Find student<input type="search" data-report-search placeholder="Search name or roll number"></label></div><div data-report-rows aria-live="polite"></div></section>';
+ host.innerHTML='<section class="nar-list-page"><h1>Annual Reports</h1><nav class="nar-list-tabs" aria-label="Report type"><button type="button" data-report-type="marks" aria-pressed="true">Annual Marks</button><button type="button" data-report-type="attendance" aria-pressed="false">Annual Attendance</button></nav><div class="nar-list-filters"><label>Class<select data-class><option value="">Choose class</option>'+classes.map(g=>'<option value="'+E(g.id)+'">'+E(g.name)+'</option>').join('')+'</select></label><label>Section<select data-section></select></label><label>Find student<input type="search" data-report-search placeholder="Search name or roll number"></label></div><div class="nar-list-filters"><button type="button" class="btn" data-download-all disabled>Download All Excel</button><span role="status" data-download-status></span></div><div data-report-rows aria-live="polite"></div></section>';
  const cls=host.querySelector('[data-class]'),section=host.querySelector('[data-section]'),search=host.querySelector('[data-report-search]'),list=host.querySelector('[data-report-rows]');
  const live=()=>current()&&list.isConnected;
+ const download=host.querySelector('[data-download-all]'),downloadStatus=host.querySelector('[data-download-status]');
+ download.onclick=async()=>{
+  if(!live()||!group||!students.length)return;
+  const selected=group,roster=students.slice();
+  download.disabled=cls.disabled=section.disabled=true;
+  downloadStatus.textContent='Preparing reports…';
+  try{
+   await window.NOOR_ANNUAL_REPORTS.downloadAll(roster.map(person=>({...person,class_label:selected.label})),selected.id,count=>{
+    if(!live())throw Error('Report page closed.');
+    downloadStatus.textContent=count+' of '+roster.length+' reports ready';
+   });
+   downloadStatus.textContent='Excel downloaded.';
+  }catch(error){if(live())downloadStatus.textContent=error.message;}
+  finally{if(live()){download.disabled=!students.length;cls.disabled=false;section.disabled=section.options.length===0;}}
+ };
  function draw(){
   if(!live()||!group)return;
   const query=search.value.trim().toLowerCase();
@@ -37,14 +52,14 @@ function reportList(host,a,allowed,leadership,assignedGroups){
  async function load(){
   const token=++request,klass=classes.find(item=>item.id===cls.value);
   const child=allowed.find(item=>item.id===section.value&&item.parent_group_id===klass?.id);
-  group=null;students=[];
+  group=null;students=[];download.disabled=true;downloadStatus.textContent='';
   if(!klass||!child&&!leadership&&!assignedGroups.has(klass.id)){list.textContent='Choose your class and section.';return;}
   const id=child?.id||klass.id,label=klass.name+(child?' · '+child.name:'');
   list.textContent='Loading students…';
   try{
    const today=window.NOOR_SHARED_TIMETABLE.schoolDay(a.school?.timezone),data=await report(id,today,today);
    if(!live()||token!==request)return;
-   group={id,label};students=(data.students||[]).slice().sort((x,y)=>String(x.roll_number??'').localeCompare(String(y.roll_number??''),'en',{numeric:true})||String(x.name??'').localeCompare(String(y.name??'')));draw();
+   group={id,label};students=(data.students||[]).slice().sort((x,y)=>String(x.roll_number??'').localeCompare(String(y.roll_number??''),'en',{numeric:true})||String(x.name??'').localeCompare(String(y.name??'')));download.disabled=!students.length;draw();
   }catch(error){if(live()&&token===request)list.textContent=error.message;}
  }
  function sections(){

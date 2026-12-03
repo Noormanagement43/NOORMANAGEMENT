@@ -9,7 +9,7 @@ test('marks with optional feedback send an empty string accepted by the NOT NULL
  const dialog={querySelector:q=>q==='form'?form:q==='[data-close]'?{}:{},addEventListener(){},showModal(){},close(){},remove(){}};
  const window={NOOR_AI_APP:{user:{id:'teacher'},schoolId:'school'}};
  const document={getElementById:()=>null,createElement:()=>dialog,body:{append(){}}};
- const instrumented=source.replace('Object.freeze({open,openOwn,signatureSettings,load,monthRows,reportHTML,','Object.freeze({markEntry,open,openOwn,signatureSettings,load,monthRows,reportHTML,');
+ const instrumented=source.replace('Object.freeze({open,','Object.freeze({markEntry,open,');
  vm.runInNewContext(instrumented,{window,document,Intl,Date,Number,Set,Map,Object,Error,Array});
  const db={from:()=>({insert:p=>{payload=p;return {select:()=>({single:async()=>({error:{message:'Stop after payload inspection'}})})};}})};
  const d={c:{user:'teacher',school:'school',teacher:true,db,group:{id:'group',name:'Class'},schoolInfo:{}},s:{membership_id:'student',name:'Student'},cfg:{exam_labels:{weekly:'Weekly'},subject_names:[]},subjects:[],year:{label:'2026-27',start_date:'2026-04-01',end_date:'2027-03-31'}};

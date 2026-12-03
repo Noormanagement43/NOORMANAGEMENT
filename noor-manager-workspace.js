@@ -74,10 +74,10 @@ function schoolSetup(c,groups){
   const setup=document.createElement('section');
   setup.className='nm-panel';
   const eligible=groups.filter(g=>['class','section'].includes(g.group_type));
-  setup.innerHTML='<h2>School setup</h2><div class="nm-fields"><label>Class / section<select data-setup-group><option value="">Choose class or section</option>'+eligible.map(g=>{
+  setup.innerHTML='<h2>School setup</h2><div class="nm-fields"><button type="button" class="btn light" data-setup-classes>Create Class / Section</button><button type="button" class="btn light" data-setup-timings>Period Timings</button><button type="button" class="btn light" data-setup-open-reports>Annual Reports</button></div><div class="nm-fields"><label>Class / section<select data-setup-group><option value="">Choose class or section</option>'+eligible.map(g=>{
    const parent=eligible.find(x=>x.id===g.parent_group_id);
    return '<option value="'+E(g.id)+'">'+E(parent?parent.name+' · '+g.name:g.name)+'</option>';
-  }).join('')+'</select></label><button type="button" class="btn light" data-setup-reports disabled>Subjects &amp; Exam Names</button><button type="button" class="btn light" data-setup-calendar>Upload School Calendar</button></div><p role="status" data-setup-status></p>';
+  }).join('')+'</select></label><button type="button" class="btn light" data-setup-reports disabled>Subjects &amp; Exam Names</button><button type="button" class="btn light" data-setup-calendar>Upload School Calendar</button><button type="button" class="btn" data-school-export>Download All School Reports</button></div><p role="status" data-setup-status></p>';
   const picker=setup.querySelector('[data-setup-group]'),reports=setup.querySelector('[data-setup-reports]'),status=setup.querySelector('[data-setup-status]');
   picker.onchange=()=>{reports.disabled=!picker.value;status.textContent='';};
   reports.onclick=async()=>{
@@ -86,6 +86,19 @@ function schoolSetup(c,groups){
    try{await window.NOOR_ANNUAL_REPORTS.principalSettings(picker.value);}
    catch(error){status.textContent=error.message;}
    finally{reports.disabled=!picker.value;}
+  };
+  setup.querySelector('[data-setup-classes]').onclick=()=>{if(same(c))A().openView('classes');};
+  setup.querySelector('[data-setup-open-reports]').onclick=()=>{if(same(c))A().openView('class-performance');};
+  setup.querySelector('[data-setup-timings]').onclick=()=>{if(same(c))window.NOOR_SHARED_TIMETABLE.openSlots();};
+  const exportButton=setup.querySelector('[data-school-export]');
+  exportButton.onclick=async()=>{
+   if(!same(c))return;
+   exportButton.disabled=true;status.textContent='Preparing school reports…';
+   try{
+    await window.NOOR_ANNUAL_REPORTS.downloadSchool(count=>{if(status.isConnected)status.textContent=count+' student reports ready.';});
+    status.textContent='Excel workbook downloaded.';
+   }catch(error){status.textContent=error.message;}
+   finally{exportButton.disabled=false;}
   };
   setup.querySelector('[data-setup-calendar]').onclick=()=>{if(same(c))window.NOOR_CALENDAR_IMPORT.open();};
  return setup;

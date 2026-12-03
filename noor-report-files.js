@@ -73,13 +73,13 @@ function worksheet(reports,type){
  add([first.school],1);add([first.title+' · '+first.year],1);
  for(const d of reports){
   const x=contents(d,type);
-  add(['Student',x.student,'Class / Section',x.group,'Roll',d.s.roll_number||'—'],1);add(['Academic period',x.period]);add(x.register?['Date',...x.headers]:x.headers,2);
+  add(['Student',x.student,'Class / Section',x.group,'Roll',d.s.roll_number||'—'],1);add(['Academic period',x.period]);if(!x.register)add(['Admission Number',d.s.admission_number||'Not recorded','Father’s Name',d.s.father_name||'Not recorded','Mother’s Name',d.s.mother_name||'Not recorded']);add(x.register?['Date',...x.headers]:x.headers,2);
   x.rows.forEach(r=>add(x.register?[x.period,...r]:r));add([],0);add(['Summary'],1);x.summary.forEach(r=>add(r));
   add([],0);add([x.note]);add([],0);
  }
- const columns=first.register?'<col min="1" max="1" width="15" customWidth="1"/><col min="2" max="2" width="34" customWidth="1"/><col min="3" max="3" width="14" customWidth="1"/><col min="4" max="4" width="28" customWidth="1"/><col min="5" max="5" width="18" customWidth="1"/>':'<col min="1" max="1" width="25" customWidth="1"/><col min="2" max="20" width="18" customWidth="1"/>';
+ const columns=first.register?'<col min="1" max="1" width="15" customWidth="1"/><col min="2" max="2" width="34" customWidth="1"/><col min="3" max="3" width="14" customWidth="1"/><col min="4" max="4" width="28" customWidth="1"/><col min="5" max="5" width="18" customWidth="1"/>':'<col min="1" max="1" width="30" customWidth="1"/><col min="2" max="20" width="18" customWidth="1"/>';
  const filter=first.register&&first.rows.length?'<autoFilter ref="A5:E'+(5+first.rows.length)+'"/>':'';
- return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+columns+'</cols><sheetData>'+rows.join('')+'</sheetData>'+filter+'<pageMargins left=".35" right=".35" top=".5" bottom=".5" header=".2" footer=".2"/></worksheet>';
+ return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="'+(first.register?5:6)+'" topLeftCell="A'+(first.register?6:7)+'" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+columns+'</cols><sheetData>'+rows.join('')+'</sheetData>'+filter+'<pageMargins left=".35" right=".35" top=".5" bottom=".5" header=".2" footer=".2"/></worksheet>';
  }
 function workbook(sheets){
  const override=sheets.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('');

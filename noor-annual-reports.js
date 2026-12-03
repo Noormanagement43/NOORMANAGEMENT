@@ -32,12 +32,14 @@ async function load(c,s){
  if(c.student&&s.membership_id!==c.student)throw Error('You can only open your own report.');
  if(!id(s.membership_id))throw Error('Choose a valid student from the school performance table.');
  const tz=c.schoolInfo.timezone||'Asia/Kolkata',today=window.NOOR_SHARED_TIMETABLE?.schoolDay(tz)||date(new Date(),tz);
- const [yearRes,settingsRes,memberRes,groupsRes]=await Promise.all([
+ const [yearRes,settingsRes,memberRes,groupsRes,detailsRes]=await Promise.all([
   c.db.from('academic_years').select('label,start_date,end_date,is_current').eq('institution_id',c.school).order('is_current',{ascending:false}).order('start_date',{ascending:false}).limit(1),
   c.db.from('noor_report_settings').select('subject_names,exam_labels,exam_aliases,non_working_weekdays,region_code,include_official_holidays').eq('institution_id',c.school).maybeSingle(),
   c.db.from('academic_group_memberships').select('group_id').eq('institution_id',c.school).eq('membership_id',s.membership_id).eq('group_role','student').eq('status','active'),
-  c.db.from('academic_groups').select('id,parent_group_id,group_type').eq('institution_id',c.school).eq('is_active',true)]);
- for(const x of [yearRes,settingsRes,memberRes,groupsRes])if(x.error)throw x.error;
+  c.db.from('academic_groups').select('id,parent_group_id,group_type').eq('institution_id',c.school).eq('is_active',true),
+  c.db.from('noor_student_report_details').select('admission_number,father_name,mother_name').eq('institution_id',c.school).eq('student_membership_id',s.membership_id).maybeSingle()]);
+ s={...s,...(detailsRes.data||{})};
+ for(const x of [yearRes,settingsRes,memberRes,groupsRes,detailsRes])if(x.error)throw x.error;
  const groupCfg=await groupSettings(c);if(groupCfg)settingsRes.data={...(settingsRes.data||{}),...groupCfg};
  const yr=Number(today.slice(0,4))-(Number(today.slice(5,7))<6?1:0);
  const year=yearRes.data?.[0]||{label:yr+'-'+String((yr+1)%100).padStart(2,'0'),start_date:yr+'-06-01',end_date:(yr+1)+'-05-31',provisional:true};
@@ -106,8 +108,9 @@ function reportHTML(d,type){
   ['Final marks',d.final.got+'/'+d.final.max],['Final percentage',d.final.pct+'%'],...(d.annualRank==null?[]:[['Class rank',d.annualRank]])
  ]:[];
  const summary=stats.length?'<dl class="nar-compact-summary">'+stats.map(([label,value])=>'<div><dt>'+E(label)+'</dt><dd>'+E(value)+'</dd></div>').join('')+'</dl>':'';
+ const identity='<dl class="nar-compact-summary nar-identity">'+[['Admission Number',d.s.admission_number],['Father’s Name',d.s.father_name],['Mother’s Name',d.s.mother_name]].map(([label,val])=>'<div><dt>'+E(label)+'</dt><dd>'+E(val||'Not recorded')+'</dd></div>').join('')+'</dl>';
  const approvals=(d.approvals||[]).filter(Boolean).map(image=>'<figure><img src="'+E(image.url)+'" alt="'+E(image.label)+'"><figcaption>'+E(image.label)+'</figcaption></figure>').join('');
- return '<article class="nar-paper'+(attendance?' nar-attendance-paper':'')+'"><div class="nar-report-content">'+header+
+ return '<article class="nar-paper'+(attendance?' nar-attendance-paper':'')+'"><div class="nar-report-content">'+header+identity+
   '<div class="nar-layout"><main>'+table+(!rows.length?'<p>No marks have been recorded yet.</p>':'')+'</main></div>'+summary+
   (attendance&&d.summary.unmarked?'<p class="nar-coverage">Attendance % uses marked days.</p>':'')+
   (!attendance&&d.remarks?'<p class="nar-coverage"><strong>Teacher’s remark</strong> '+E(d.remarks)+'</p>':'')+
@@ -198,6 +201,82 @@ async function openOwn(host){
   status.querySelector('button').onclick=show;await show();
  }catch(error){if(status.isConnected)status.textContent=error.message;}
 }
+function stampImage(row){
+ if(!row||!/^\/9j\/[A-Za-z0-9+/=]+$/.test(row.jpeg_base64))return null;
+ return {label:'School stamp',url:'data:image/jpeg;base64,'+row.jpeg_base64,width:row.width,height:row.height,
+  bytes:Uint8Array.from(atob(row.jpeg_base64),ch=>ch.charCodeAt(0))};
+}
+async function schoolStamp(c){
+ const {data,error}=await c.db.from('noor_school_report_stamps').select('jpeg_base64,width,height').eq('institution_id',c.school).maybeSingle();
+ if(error)throw error;
+ return stampImage(data);
+}
+async function stampSettings(host){
+ const a=A();if(!host||!['manager','principal','owner'].includes(a.profile?.role)||a.profile.status!=='active')return;
+ const c={db:a.db,user:a.user?.id,school:a.schoolId};if(!c.user||!c.school)return;
+ host.innerHTML='<section class="panel"><h3>School report stamp</h3><label>Upload stamp image<input type="file" accept="image/png,image/jpeg,image/webp" disabled></label><div data-stamp-preview></div><p role="status"></p></section>';
+ const status=host.querySelector('[role=status]'),input=host.querySelector('input'),preview=host.querySelector('[data-stamp-preview]');
+ const draw=image=>{preview.innerHTML=image?'<img src="'+E(image.url)+'" alt="School stamp" style="width:130px;height:65px;object-fit:contain;background:white">':'';};
+ try{const stamp=await schoolStamp(c);if(!active(c)||!input.isConnected)return;draw(stamp);input.disabled=false;}
+ catch(error){status.textContent=error.message;return;}
+ input.onchange=async()=>{
+  const file=input.files?.[0];if(!file||!active(c))return;
+  input.disabled=true;
+  try{
+   const image=await approvalImage(file,'School stamp');
+   if(!active(c)||!input.isConnected)return;
+   const result=await c.db.from('noor_school_report_stamps').upsert({institution_id:c.school,jpeg_base64:image.url.split(',')[1],width:image.width,height:image.height,updated_at:new Date().toISOString()},{onConflict:'institution_id'});
+   if(result.error)throw result.error;
+   if(active(c)&&input.isConnected){draw(image);status.textContent='Saved. The school stamp will appear on new teacher reports.';}
+  }catch(error){status.textContent=error.message;}
+  finally{input.disabled=false;input.value='';}
+ };
+}
+function studentDetails(d){
+ const dialog=document.createElement('dialog');dialog.className='nar-config-dialog';
+ const fields=[['admission_number','Admission Number',80],['father_name','Father’s Name',160],['mother_name','Mother’s Name',160]];
+ dialog.innerHTML='<form><h2>Student report details</h2>'+fields.map(([key,label,max])=>'<label>'+label+'<input name="'+key+'" maxlength="'+max+'" value="'+E(d.s[key]||'')+'"></label>').join('')+'<button type="submit">Save details</button><button type="button" data-close>Cancel</button><p role="status"></p></form>';
+ document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.showModal();
+ const form=dialog.querySelector('form');
+ form.onsubmit=async event=>{
+  event.preventDefault();if(!active(d.c)||!d.c.principal)return;
+  const button=form.querySelector('[type=submit]');button.disabled=true;
+  try{
+   const values=Object.fromEntries(fields.map(([k])=>[k,form.elements[k].value.trim()||null]));
+   const result=await d.c.db.from('noor_student_report_details').upsert({institution_id:d.c.school,student_membership_id:d.s.membership_id,...values},{onConflict:'institution_id,student_membership_id'});
+   if(result.error)throw result.error;if(!active(d.c))return;
+   dialog.close();await open(d.s,d.c.group.id,'marks');
+  }catch(error){form.querySelector('[role=status]').textContent=error.message;}
+  finally{button.disabled=false;}
+ };
+}
+async function downloadSchool(progress){
+ const a=A(),school=a.schoolId,user=a.user?.id;
+ if(!['manager','principal','owner'].includes(a.profile?.role))throw Error('School leadership access required.');
+ const groups=(await window.NOOR_SCHOOL_STRUCTURE.fetchGroups(a.db,school)).filter(g=>g.is_active);
+ const classes=groups.filter(g=>g.group_type==='class');
+ if(!classes.length)throw Error('Create a class before exporting reports.');
+ const ordered=classes.flatMap(klass=>[...groups.filter(g=>g.group_type==='section'&&g.parent_group_id===klass.id),klass]);
+ const today=window.NOOR_SHARED_TIMETABLE.schoolDay(a.school?.timezone),seen=new Set(),reports=[];
+ for(const group of ordered){
+  if(!active({user,school}))throw Error('Account changed.');
+  const c=await access(group.id);if(!c.principal)throw Error('School leadership access required.');
+  const data=await window.NOOR_CLASS_PERFORMANCE.report(group.id,today,today);
+  const students=(data.students||[]).filter(s=>!seen.has(s.membership_id)).sort((x,y)=>String(x.roll_number??'').localeCompare(String(y.roll_number??''),'en',{numeric:true}));
+  const parent=classes.find(g=>g.id===group.parent_group_id);
+  for(let i=0;i<students.length;i+=3){
+   const items=students.slice(i,i+3);
+   const batch=await Promise.all(items.map(s=>load(c,{...s,class_label:parent?parent.name+' · '+group.name:group.name})));
+   if(!active(c))throw Error('Account changed.');
+   items.forEach(s=>seen.add(s.membership_id));reports.push(...batch);progress(reports.length);
+  }
+ }
+ if(!reports.length)throw Error('No enrolled students to export.');
+ const year=reports[0].year;
+ if(reports.some(d=>d.year.start_date!==year.start_date||d.year.end_date!==year.end_date))throw Error('The academic year changed. Try downloading again.');
+ const files=window.NOOR_REPORT_FILES,name=String(a.school?.name||'School').replace(/[^a-z0-9-]+/gi,'-');
+ files.download(files.bulkXlsx(reports),'NOOR-'+name+'-Annual-Reports.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
 async function downloadAll(students,group,progress){
  const c=await access(group);
  if(c.student)throw Error('Only school staff may download class reports.');
@@ -226,6 +305,7 @@ async function open(s,group,initialType='attendance',openEditor=false){
  const dlg=document.createElement('dialog');dlg.id='noor-annual-report-dialog';dlg.className='nar-dialog';dlg.innerHTML='<header class="nar-modal-top"><b>Annual Student Reports</b><button type="button" data-close aria-label="Close">✕</button></header><div data-report role="status">Loading saved attendance and marks…</div>';
  document.body.append(dlg);dlg.querySelector('[data-close]').onclick=()=>dlg.close();dlg.addEventListener('close',()=>dlg.remove());dlg.showModal();
  try{const d=await load(c,s);if(!active(c)||!dlg.isConnected)return;let type=initialType==='marks'?'marks':'attendance';d.approvals=[];
+ if(!c.student){const stamp=await schoolStamp(c);if(!active(c)||!dlg.isConnected)return;if(stamp)d.approvals[1]=stamp;}
  const published=new Set();
  if(c.student){
   const result=await c.db.from('noor_signed_annual_reports').select('report_type').eq('institution_id',c.school).eq('student_membership_id',c.student).eq('year_start',d.year.start_date).eq('year_end',d.year.end_date);
@@ -235,10 +315,8 @@ async function open(s,group,initialType='attendance',openEditor=false){
  }
  const render=()=>{
  const target=dlg.querySelector('[data-report]');
- const uploads=['',c.principal||c.teacher?'School stamp':''];
- const uploadControls=uploads.map((label,i)=>label?'<label class="nar-upload">'+(d.approvals[i]?'Replace ':'Upload ')+E(label.toLowerCase())+'<input type="file" accept="image/png,image/jpeg,image/webp" data-approval="'+i+'"></label>':'').join('');
  target.innerHTML='<nav class="nar-tabs"><button data-type="attendance" aria-pressed="'+(type==='attendance')+'">Annual Attendance Report</button><button data-type="marks" aria-pressed="'+(type==='marks')+'">Annual Marks Report</button></nav>'+reportHTML(d,type)+
- '<div class="nar-actions"><button data-export="pdf">↓ PDF</button><button type="button" data-export="word" aria-label="Download Word" title="Download Word" style="min-width:44px;min-height:44px">'+window.NOOR_REPORT_FILES.formatIcon('word')+'</button><button type="button" data-export="excel" aria-label="Download Excel" title="Download Excel" style="min-width:44px;min-height:44px">'+window.NOOR_REPORT_FILES.formatIcon('excel')+'</button>'+(type==='marks'&&!c.student?'<button data-add-marks>Add / Upload Marks</button>':'')+(c.principal?'<button data-settings>Subjects &amp; Exams</button>':'')+'</div>'+(uploadControls||c.teacher?'<div class="nar-upload-actions">'+(c.teacher?'<button type="button" class="btn light" data-sign-report>'+(d.approvals[0]?'Remove report signature':'Sign report')+'</button>':'')+uploadControls+'</div>':'')+'<p role="status" data-status></p>';
+ '<div class="nar-actions"><button data-export="pdf">↓ PDF</button><button type="button" data-export="word" aria-label="Download Word" title="Download Word" style="min-width:44px;min-height:44px">'+window.NOOR_REPORT_FILES.formatIcon('word')+'</button><button type="button" data-export="excel" aria-label="Download Excel" title="Download Excel" style="min-width:44px;min-height:44px">'+window.NOOR_REPORT_FILES.formatIcon('excel')+'</button>'+(type==='marks'&&!c.student?'<button data-add-marks>Add / Upload Marks</button>':'')+(c.principal?'<button data-settings>Subjects &amp; Exams</button><button data-student-details>Edit student details</button>':'')+'</div>'+(c.teacher?'<div class="nar-upload-actions"><button type="button" class="btn light" data-sign-report>'+(d.approvals[0]?'Remove report signature':'Sign report')+'</button></div>':'')+'<p role="status" data-status></p>';
  const actions=target.querySelector('.nar-actions');
  if(c.teacher&&d.approvals[0]||c.student&&published.has(type)){
   const action=document.createElement('button');
@@ -277,17 +355,7 @@ async function open(s,group,initialType='attendance',openEditor=false){
   if(!image){target.querySelector('[data-status]').textContent='Upload your signature PDF in Settings first.';return;}
   d.approvals[0]=image;render();
  });
- target.querySelectorAll('[data-approval]').forEach(input=>input.onchange=async()=>{
-  const file=input.files?.[0],i=Number(input.dataset.approval),label=uploads[i];
-  if(!file||!label||!active(c))return;
-  input.disabled=true;
-  try{
-   const image=await approvalImage(file,label);
-   if(!active(c)||!dlg.isConnected)return;
-   d.approvals[i]=image;render();
-   target.querySelector('[data-status]').textContent=label+' added to this report.';
-  }catch(error){if(input.isConnected){target.querySelector('[data-status]').textContent=error.message;input.value='';input.disabled=false;}}
- });
+ target.querySelector('[data-student-details]')?.addEventListener('click',()=>studentDetails(d));
  target.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{type=b.dataset.type;render();});
  target.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>{try{exportReport(d,type,b.dataset.export);target.querySelector('[data-status]').textContent='Report downloaded.';}catch(e){target.querySelector('[data-status]').textContent=e.message;}});
  target.querySelector('[data-settings]')?.addEventListener('click',()=>editSettings(c));target.querySelector('[data-add-marks]')?.addEventListener('click',()=>markEntry(d));};render();if(openEditor&&!c.student&&active(c)&&dlg.isConnected)markEntry(d);
@@ -348,5 +416,5 @@ async function editSettings(c){
   status.textContent='Settings saved. Reopen report to reload updated labels.';b.disabled=false;
  }catch(error){status.textContent='Not saved: '+error.message;b.disabled=false;}};
 }
-window.NOOR_ANNUAL_REPORTS=Object.freeze({open,openOwn,signatureSettings,load,monthRows,downloadAll,reportHTML,openMarks:(student,group)=>open(student,group,'marks',true),principalSettings:async group=>{const c=await access(group);if(!c.principal)throw Error('Principal access required.');return editSettings(c);}});
+window.NOOR_ANNUAL_REPORTS=Object.freeze({open,openOwn,signatureSettings,load,monthRows,downloadAll,downloadSchool,stampSettings,reportHTML,openMarks:(student,group)=>open(student,group,'marks',true),principalSettings:async group=>{const c=await access(group);if(!c.principal)throw Error('Principal access required.');return editSettings(c);}});
 })();

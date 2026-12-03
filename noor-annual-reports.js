@@ -11,23 +11,25 @@ const defaults={subject_names:[],exam_labels:{weekly:'Weekly Tests',monthly:'Mon
 const examKeys=cfg=>[...['weekly','monthly','term1','term2','term3'].filter(k=>Object.hasOwn(cfg.exam_labels,k)),...Object.keys(cfg.exam_labels).filter(k=>!['weekly','monthly','term1','term2','term3'].includes(k))];
 const finalKey=cfg=>Object.hasOwn(cfg.exam_labels,'term3')?'term3':examKeys(cfg).at(-1);
 const active=c=>A().user?.id===c.user&&A().schoolId===c.school;
-async function access(group){
+async function access(group,ownStudent=null){
  await window.NOOR_PLATFORM_ACCESS?.requireFeature?.("annual_cards");
  const a=A(),user=a.user?.id,school=a.schoolId;if(!user||!school||!id(group))throw Error('Select a class or section.');
  const auth=await a.db.auth.getUser();if(auth.error||auth.data?.user?.id!==user)throw Error('Sign in again.');
  const r=await a.db.from('institution_memberships').select('id,role').eq('institution_id',school).eq('user_id',user).eq('status','active').single();
  if(r.error||!r.data)throw Error('An active school membership is required.');
  const principal=['principal','school_admin','university_admin','academic_admin'].includes(r.data.role),teacher=['teacher','faculty'].includes(r.data.role);
- if(!principal&&!teacher)throw Error('Only the principal or assigned class teacher may access this report.');
+ const student=['student','university_student'].includes(r.data.role);
+ if(!principal&&!teacher&&(!student||ownStudent!==r.data.id))throw Error('You can only open your own report.');
  const g=await a.db.from('academic_groups').select('id,name,group_type,parent_group_id,homeroom_teacher_membership_id').eq('institution_id',school).eq('is_active',true).eq('id',group).single();
  if(g.error)throw Error('Class or section not found in your school.');
  if(teacher){const x=await a.db.from('academic_group_memberships').select('id').eq('institution_id',school).eq('membership_id',r.data.id).eq('group_id',group).eq('status','active').in('group_role',['teacher','faculty']).limit(1);if(x.error||!x.data?.length)throw Error('Choose your assigned class/section to open the annual report.');if(g.data.homeroom_teacher_membership_id&&g.data.homeroom_teacher_membership_id!==r.data.id)throw Error('Only the designated class teacher may open this report.');}
- const c={db:a.db,user,school,principal,teacher,group:g.data,schoolInfo:a.school||{}};
+ const c={db:a.db,user,school,principal,teacher,student:student?r.data.id:null,group:g.data,schoolInfo:a.school||{}};
  if(!active(c))throw Error('Account changed.');return c;
 }
 async function paged(build){const all=[];for(let start=0;start<15000;start+=450){const q=await build().range(start,start+449);if(q.error)throw q.error;all.push(...(q.data||[]));if((q.data||[]).length<450)break;}return all;}
 async function groupSettings(c){const ids=[c.group.id,...(c.group.parent_group_id?[c.group.parent_group_id]:[])];const r=await c.db.from('noor_group_report_settings').select('academic_group_id,subject_names,exam_labels,exam_aliases').eq('institution_id',c.school).in('academic_group_id',ids);if(r.error)throw r.error;return r.data?.find(x=>x.academic_group_id===c.group.id)||r.data?.find(x=>x.academic_group_id===c.group.parent_group_id)||null;}
 async function load(c,s){
+ if(c.student&&s.membership_id!==c.student)throw Error('You can only open your own report.');
  if(!id(s.membership_id))throw Error('Choose a valid student from the school performance table.');
  const tz=c.schoolInfo.timezone||'Asia/Kolkata',today=window.NOOR_SHARED_TIMETABLE?.schoolDay(tz)||date(new Date(),tz);
  const [yearRes,settingsRes,memberRes,groupsRes]=await Promise.all([
@@ -126,6 +128,76 @@ async function approvalImage(file,label){
  }finally{URL.revokeObjectURL(source);}
 }
 
+function signatureKey(c){return 'noor-report-signature:'+c.school+':'+c.user;}
+function savedSignature(c){
+ try{
+  const data=JSON.parse(localStorage.getItem(signatureKey(c))||'null');
+  if(!data||!/^data:image\/jpeg;base64,/.test(data.url)||!(data.width>0&&data.height>0))return null;
+  return {...data,label:'Teacher signature',bytes:Uint8Array.from(atob(data.url.split(',')[1]),ch=>ch.charCodeAt(0))};
+ }catch{return null;}
+}
+async function signaturePdf(file){
+ if(file.type!=='application/pdf'||file.size>5*1024*1024)throw Error('Choose a signature PDF up to 5 MB.');
+ const url='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/';
+ const lib=await import(url+'pdf.min.mjs');lib.GlobalWorkerOptions.workerSrc=url+'pdf.worker.min.mjs';
+ const task=lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false});
+ try{
+  const pdf=await task.promise;
+  if(pdf.numPages!==1)throw Error('Upload a one-page PDF containing just your signature.');
+  const page=await pdf.getPage(1),base=page.getViewport({scale:1});
+  const viewport=page.getViewport({scale:Math.min(3,1400/Math.max(base.width,base.height))});
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  await page.render({canvasContext:ctx,viewport,background:'#fff'}).promise;
+  const {data}=ctx.getImageData(0,0,canvas.width,canvas.height);
+  let left=canvas.width,top=canvas.height,right=-1,bottom=-1;
+  for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
+   const i=(y*canvas.width+x)*4;
+   if(Math.min(data[i],data[i+1],data[i+2])<225){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}
+  }
+  if(right<left)throw Error('The PDF appears blank.');
+  const out=document.createElement('canvas');out.width=right-left+17;out.height=bottom-top+17;
+  const painted=out.getContext('2d');painted.fillStyle='#fff';painted.fillRect(0,0,out.width,out.height);
+  painted.drawImage(canvas,left,top,right-left+1,bottom-top+1,8,8,right-left+1,bottom-top+1);
+  return {url:out.toDataURL('image/jpeg',.92),width:out.width,height:out.height};
+ }finally{await task.destroy();}
+}
+function signatureSettings(host){
+ const a=A();if(!host||a.profile?.role!=='teacher'||a.profile.status!=='active'||!a.user?.id||!a.schoolId)return;
+ const c={user:a.user.id,school:a.schoolId};
+ host.innerHTML='<section class="panel"><h3>Report signature</h3><label>Upload signature PDF<input type="file" accept="application/pdf,.pdf"></label><div data-sign-preview></div><button type="button" class="btn light" data-remove-signature hidden>Remove signature</button><p data-sign-status role="status"></p></section>';
+ const input=host.querySelector('input'),preview=host.querySelector('[data-sign-preview]'),remove=host.querySelector('[data-remove-signature]'),msg=host.querySelector('[data-sign-status]');
+ function draw(){const saved=savedSignature(c);preview.innerHTML=saved?'<img src="'+E(saved.url)+'" alt="Saved teacher signature" style="max-width:160px;max-height:65px;background:white;object-fit:contain">':'';remove.hidden=!saved;}
+ input.onchange=async()=>{
+  const file=input.files?.[0];if(!file||!active(c))return;
+  input.disabled=true;msg.textContent='Preparing signature…';
+  try{const image=await signaturePdf(file);if(active(c)){localStorage.setItem(signatureKey(c),JSON.stringify(image));draw();msg.textContent='Signature saved on this device.';}}
+  catch(error){msg.textContent='Could not save signature: '+error.message;}
+  finally{input.disabled=false;input.value='';}
+ };
+ remove.onclick=()=>{if(active(c)){try{localStorage.removeItem(signatureKey(c));draw();msg.textContent='Signature removed.';}catch(error){msg.textContent=error.message;}}};draw();
+}
+async function openOwn(host){
+ const a=A(),user=a.user?.id,school=a.schoolId;if(!host||a.profile?.role!=='student'||!user||!school)return;
+ host.innerHTML='<section class="panel"><h1>My Reports</h1><p data-own-report-status>Loading your report…</p></section>';
+ const status=host.querySelector('[data-own-report-status]');
+ try{
+  const auth=await a.db.auth.getUser();if(auth.error||auth.data?.user?.id!==user)throw Error('Sign in again.');
+  const m=await a.db.from('institution_memberships').select('id,role').eq('institution_id',school).eq('user_id',user).eq('status','active').single();
+  if(m.error||!['student','university_student'].includes(m.data?.role))throw Error('Active student membership required.');
+  const memberships=await a.db.from('academic_group_memberships').select('group_id').eq('institution_id',school).eq('membership_id',m.data.id).eq('group_role','student').eq('status','active');
+  if(memberships.error)throw memberships.error;
+  const groups=await window.NOOR_SCHOOL_STRUCTURE.fetchGroups(a.db,school),ids=new Set((memberships.data||[]).map(row=>row.group_id));
+  const available=groups.filter(g=>g.is_active&&ids.has(g.id));
+  const group=available.find(g=>g.group_type==='section'&&g.id===a.profile.section_id)||available.find(g=>g.group_type==='section')||available.find(g=>g.group_type==='class');
+  if(!group)throw Error('Your school has not assigned a class yet.');
+  if(!active({user,school})||!status.isConnected||!host.classList.contains('active'))return;
+  const show=()=>open({membership_id:m.data.id},group.id,'marks').catch(error=>{if(status.isConnected)status.textContent=error.message;});
+  status.innerHTML='<button type="button" class="btn">Open my report</button>';
+  status.querySelector('button').onclick=show;await show();
+ }catch(error){if(status.isConnected)status.textContent=error.message;}
+}
 function exportReport(d,type,format){
  if(window.NOOR_PLATFORM_ACCESS&&!window.NOOR_PLATFORM_ACCESS.allowed('annual_cards'))throw Error('Annual reports are disabled.');
  if(!active(d.c))throw Error('Account changed. Sign in again.');
@@ -133,16 +205,24 @@ function exportReport(d,type,format){
  return window.NOOR_REPORT_FILES.exportFile(d,type,format);
 }
 async function open(s,group,initialType='attendance',openEditor=false){
- const c=await access(group);
+ const c=await access(group,s?.membership_id);
+ if(c.student){const profile=A().profile;s={membership_id:c.student,name:profile.full_name,roll_number:profile.roll_number,class_label:profile.class_label};}
  document.getElementById('noor-annual-report-dialog')?.remove();
  const dlg=document.createElement('dialog');dlg.id='noor-annual-report-dialog';dlg.className='nar-dialog';dlg.innerHTML='<header class="nar-modal-top"><b>Annual Student Reports</b><button type="button" data-close aria-label="Close">✕</button></header><div data-report role="status">Loading saved attendance and marks…</div>';
  document.body.append(dlg);dlg.querySelector('[data-close]').onclick=()=>dlg.close();dlg.addEventListener('close',()=>dlg.remove());dlg.showModal();
  try{const d=await load(c,s);if(!active(c)||!dlg.isConnected)return;let type=initialType==='marks'?'marks':'attendance';d.approvals=[];const render=()=>{
  const target=dlg.querySelector('[data-report]');
- const uploads=[c.teacher?'Teacher signature':'',c.principal||c.teacher?'School stamp':''];
+ const uploads=['',c.principal||c.teacher?'School stamp':''];
  const uploadControls=uploads.map((label,i)=>label?'<label class="nar-upload">'+(d.approvals[i]?'Replace ':'Upload ')+E(label.toLowerCase())+'<input type="file" accept="image/png,image/jpeg,image/webp" data-approval="'+i+'"></label>':'').join('');
  target.innerHTML='<nav class="nar-tabs"><button data-type="attendance" aria-pressed="'+(type==='attendance')+'">Annual Attendance Report</button><button data-type="marks" aria-pressed="'+(type==='marks')+'">Annual Marks Report</button></nav>'+reportHTML(d,type)+
- '<div class="nar-actions"><button data-export="pdf">↓ PDF</button><button type="button" data-export="word" aria-label="Download Word" title="Download Word" style="min-width:44px;min-height:44px">'+window.NOOR_REPORT_FILES.formatIcon('word')+'</button><button type="button" data-export="excel" aria-label="Download Excel" title="Download Excel" style="min-width:44px;min-height:44px">'+window.NOOR_REPORT_FILES.formatIcon('excel')+'</button>'+(type==='marks'?'<button data-add-marks>Add / Upload Marks</button>':'')+(c.principal?'<button data-settings>Subjects &amp; Exams</button>':'')+'</div>'+(uploadControls?'<div class="nar-upload-actions">'+uploadControls+'</div>':'')+'<p role="status" data-status></p>';
+ '<div class="nar-actions"><button data-export="pdf">↓ PDF</button><button type="button" data-export="word" aria-label="Download Word" title="Download Word" style="min-width:44px;min-height:44px">'+window.NOOR_REPORT_FILES.formatIcon('word')+'</button><button type="button" data-export="excel" aria-label="Download Excel" title="Download Excel" style="min-width:44px;min-height:44px">'+window.NOOR_REPORT_FILES.formatIcon('excel')+'</button>'+(type==='marks'&&!c.student?'<button data-add-marks>Add / Upload Marks</button>':'')+(c.principal?'<button data-settings>Subjects &amp; Exams</button>':'')+'</div>'+(uploadControls||c.teacher?'<div class="nar-upload-actions">'+(c.teacher?'<button type="button" class="btn light" data-sign-report>'+(d.approvals[0]?'Remove report signature':'Sign report')+'</button>':'')+uploadControls+'</div>':'')+'<p role="status" data-status></p>';
+ target.querySelector('[data-sign-report]')?.addEventListener('click',()=>{
+  if(!active(c)||!c.teacher)return;
+  if(d.approvals[0]){delete d.approvals[0];render();return;}
+  const image=savedSignature(c);
+  if(!image){target.querySelector('[data-status]').textContent='Upload your signature PDF in Settings first.';return;}
+  d.approvals[0]=image;render();
+ });
  target.querySelectorAll('[data-approval]').forEach(input=>input.onchange=async()=>{
   const file=input.files?.[0],i=Number(input.dataset.approval),label=uploads[i];
   if(!file||!label||!active(c))return;
@@ -156,7 +236,7 @@ async function open(s,group,initialType='attendance',openEditor=false){
  });
  target.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{type=b.dataset.type;render();});
  target.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>{try{exportReport(d,type,b.dataset.export);target.querySelector('[data-status]').textContent='Report downloaded.';}catch(e){target.querySelector('[data-status]').textContent=e.message;}});
- target.querySelector('[data-settings]')?.addEventListener('click',()=>editSettings(c));target.querySelector('[data-add-marks]')?.addEventListener('click',()=>markEntry(d));};render();if(openEditor&&active(c)&&dlg.isConnected)markEntry(d);
+ target.querySelector('[data-settings]')?.addEventListener('click',()=>editSettings(c));target.querySelector('[data-add-marks]')?.addEventListener('click',()=>markEntry(d));};render();if(openEditor&&!c.student&&active(c)&&dlg.isConnected)markEntry(d);
  }catch(err){if(dlg.isConnected)dlg.querySelector('[data-report]').textContent='Report unavailable: '+err.message;}
 }
 async function markEntry(d){
@@ -214,5 +294,5 @@ async function editSettings(c){
   status.textContent='Settings saved. Reopen report to reload updated labels.';b.disabled=false;
  }catch(error){status.textContent='Not saved: '+error.message;b.disabled=false;}};
 }
-window.NOOR_ANNUAL_REPORTS=Object.freeze({open,load,monthRows,reportHTML,openMarks:(student,group)=>open(student,group,'marks',true),principalSettings:async group=>{const c=await access(group);if(!c.principal)throw Error('Principal access required.');return editSettings(c);}});
+window.NOOR_ANNUAL_REPORTS=Object.freeze({open,openOwn,signatureSettings,load,monthRows,reportHTML,openMarks:(student,group)=>open(student,group,'marks',true),principalSettings:async group=>{const c=await access(group);if(!c.principal)throw Error('Principal access required.');return editSettings(c);}});
 })();

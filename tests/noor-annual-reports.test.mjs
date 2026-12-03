@@ -18,3 +18,6 @@ test('report launch rejects missing authenticated school context without opening
 test('custom exam categories appear in annual marks reports without hardcoded term columns',()=>{
  const html=report.reportHTML({...fake,cfg:{exam_labels:{weekly:'Weekly Review',custom:'Midyear Assessment'}},subjects:[{name:'Science',weekly:{got:8,max:10,pct:80},custom:{got:72,max:80,pct:90}}],final:{got:72,max:80,pct:90}},'marks');assert.match(html,/Midyear Assessment/);assert.match(html,/72\/80/);assert.doesNotMatch(html,/<th>Term 3<\/th>/);
 });
+test('student report loader rejects a different membership before reading records',async()=>{
+ await assert.rejects(report.load({student:'signed-in-student'},{membership_id:'different-student'}),/only open your own report/);
+});

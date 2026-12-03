@@ -119,3 +119,18 @@
 }
 
 #noor-annual-report-dialog .nar-table tfoot :is(th,td){padding:8px 6px;font-weight:750;background:var(--rose-soft,#f6eff3);border-top:1px solid var(--rose-line,#d3cadf)}
+
+.nar-list-page{width:min(100%,920px);margin-inline:auto;padding:clamp(12px,3vw,28px);background:var(--paper,#fff);color:var(--ink,#2f2630);border:1px solid var(--line,#e8dce2);border-radius:16px}
+.nar-list-page h1{margin:0 0 16px}
+.nar-list-tabs,.nar-list-filters{display:grid;gap:8px}
+.nar-list-tabs{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:14px}
+.nar-list-tabs button{min-height:44px;border:1px solid var(--line,#e8dce2);border-radius:9px;background:var(--paper,#fff);color:var(--ink,#2f2630);font-weight:700}
+.nar-list-tabs button[aria-pressed=true]{background:var(--berry,#742640);color:white}
+.nar-list-filters{grid-template-columns:1fr 1fr 2fr;margin-bottom:14px}
+.nar-list-filters label{display:grid;min-width:0;gap:4px}
+.nar-list-filters :is(select,input){min-width:0;width:100%;min-height:44px}
+.nar-list-students{list-style:none;margin:0;padding:0}
+.nar-list-students li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line,#e8dce2)}
+.nar-list-students small{display:block;color:var(--muted,#6e606a)}
+.nar-list-students button{flex-shrink:0;min-height:44px}
+@media(max-width:600px){.nar-list-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.nar-list-filters label:last-child{grid-column:1/-1}}

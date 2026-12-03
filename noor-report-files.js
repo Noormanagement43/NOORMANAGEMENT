@@ -14,6 +14,14 @@ function formatIcon(format){
  const excel=format==='excel',letter=excel?'X':'W',color=excel?'#107c41':'#185abd';
  return '<svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="6" y="2" width="16" height="20" rx="3" fill="'+color+'" opacity=".18"/><path d="M14 7h5m-5 5h5m-5 5h5" stroke="'+color+'" stroke-width="1.5"/><rect x="2" y="5" width="13" height="14" rx="2" fill="'+color+'"/><text x="8.5" y="15.5" text-anchor="middle" fill="white" font-family="system-ui,sans-serif" font-size="9" font-weight="700">'+letter+'</text></svg>';
 }
+function marksTotals(subjects,keys){
+ return ['Total',...keys.map(key=>{
+  const recorded=subjects.map(subject=>subject[key]).filter(mark=>mark&&Number.isFinite(mark.got)&&Number.isFinite(mark.max)&&mark.max>0);
+  if(!recorded.length)return '—';
+  const sum=field=>Math.round(recorded.reduce((total,mark)=>total+mark[field],0)*100)/100;
+  return sum('got')+'/'+sum('max');
+ }),'—'];
+}
 function contents(d,type){
  if(type==='register'){
   const school=d.c.schoolInfo.name||'School',student='Class attendance register',group=d.s.class_label||'Class',year=d.year.label||'';
@@ -32,6 +40,7 @@ function contents(d,type){
  const summary=attendance?[
    ['Total working days',d.summary.working],['Present',d.summary.present],['Absent',d.summary.absent],['Late',d.summary.late],['Unmarked (not absent)',d.summary.unmarked],['Recorded attendance %',d.summary.pct??'Not available'],['School holidays excluded',d.holidays]
  ]:[['Final term marks',d.final.max?d.final.got+'/'+d.final.max:'Not recorded'],['Final percentage',d.final.pct??'Not available'],['Class rank',(d.final.max?d.annualRank:null)??'Not recorded'],['Recorded assessments',d.marksCount],['Teacher remark',d.remarks||'No remark recorded']];
+ if(!attendance&&d.subjects.length)rows.push(marksTotals(d.subjects,keys));
  return {attendance,school,student,group,year,title:attendance?'Annual Attendance Report':'Annual Marks Report',period:d.year.start_date+' to '+d.year.end_date,headers,rows,summary,note:attendance?'Working days exclude school closures and configured non-working weekdays. Unmarked registers are not absences.':'Only recorded marks are included. Empty scores are not estimated.'};
 }
 const cat=parts=>{const len=parts.reduce((n,p)=>n+p.length,0),out=new Uint8Array(len);let off=0;for(const p of parts){out.set(p,off);off+=p.length;}return out;};
@@ -169,5 +178,5 @@ function exportRegister({school,group,date,students,marks}){
  registerRows:students.map(s=>({name:s.name||'Student',roll:String(s.roll_number??'').trim()||'—',group:group||'Class',status:seen.get(s.membership_id)?.attendance_status||'Not marked'}))};
  return d;
 }
-window.NOOR_REPORT_FILES=Object.freeze({exportFile,exportRegister,formatIcon,xlsx,docx,pdf,contents});
+window.NOOR_REPORT_FILES=Object.freeze({exportFile,exportRegister,formatIcon,marksTotals,xlsx,docx,pdf,contents});
 })();

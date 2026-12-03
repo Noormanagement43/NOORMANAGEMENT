@@ -169,7 +169,7 @@ async function persist(rows){
  }
  return {saved,duplicates};
 }
-function open(){
+function open(options={}){
  if(!leadership())return;
  document.getElementById('nscImportDialog')?.remove();
  const dlg=document.createElement('dialog');dlg.id='nscImportDialog';dlg.className='nsc-import-dialog';dlg.style.cssText='width:min(930px,95vw);max-height:89vh;overflow:auto;border:1px solid #e7cad6;border-radius:18px;padding:22px;background:var(--paper,#fff);color:var(--ink,#381e2b);box-shadow:0 25px 80px #25102055';
@@ -187,10 +187,16 @@ function open(){
   t.innerHTML='<p><b>'+rows.length+' detected dates</b> — choose the correct date type, correct any text, and deselect unrelated rows.</p>'+
   '<div style="max-height:49vh;overflow:auto;border:1px solid var(--line,#e8d2d9);border-radius:12px"><table class="table" style="min-width:660px"><thead><tr><th>Include</th><th>Date</th><th>Event / Reason</th><th>Classification</th></tr></thead><tbody>'+
   rows.map((x,i)=>'<tr><td><input aria-label="Include date '+i+'" type="checkbox" data-i="'+i+'" data-k="selected" '+(x.selected?'checked':'')+'></td><td><input aria-label="Date '+i+'" type="date" data-i="'+i+'" data-k="date" value="'+E(x.date)+'"></td><td><input aria-label="Title '+i+'" type="text" maxlength="180" data-i="'+i+'" data-k="title" value="'+E(x.title)+'" style="min-width:220px"></td><td><select aria-label="Type '+i+'" data-i="'+i+'" data-k="kind"><option value="review" '+(x.kind==='review'?'selected':'')+'>Needs review</option><option value="holiday" '+(x.kind==='holiday'?'selected':'')+'>Holiday / Closed</option><option value="working" '+(x.kind==='working'?'selected':'')+'>Working day / Open</option></select></td></tr>').join('')+'</tbody></table></div>'+
-  '<div class="row" style="justify-content:flex-end;gap:9px;margin-top:15px"><button type="button" class="btn light" id="nscAddImportRow">+ Add missing date</button><button type="button" class="btn" id="nscPublishImport">Approve & Import</button></div>';
+  '<div class="row" style="justify-content:flex-end;gap:9px;margin-top:15px"><button type="button" class="btn light" id="nscAddImportRow">+ Add missing date</button><button type="button" class="btn" id="nscPublishImport">'+(options.stage?'Add to setup draft':'Approve & Import')+'</button></div>';
   t.querySelectorAll('[data-k]').forEach(el=>el.onchange=()=>{const row=rows[Number(el.dataset.i)];row[el.dataset.k]=el.type==='checkbox'?el.checked:el.value;});
   t.querySelector('#nscAddImportRow').onclick=()=>{rows.push({date:new Date().toISOString().slice(0,10),title:'',kind:'review',selected:true});render();};
-  t.querySelector('#nscPublishImport').onclick=async()=>{if(locked)return;locked=true;const b=t.querySelector('#nscPublishImport');b.disabled=true;msg('Validating school membership and saving approved dates…');try{const result=await persist(rows);msg(result.saved+' dates saved; '+result.duplicates+' duplicates skipped. Your shared calendar and attendance reports will use these dates.');window.NOOR_SCHOOL_CALENDAR?.open?.();}catch(err){msg('Import stopped: '+err.message,true);}finally{locked=false;b.disabled=false;}};
+  t.querySelector('#nscPublishImport').onclick=async()=>{if(locked)return;locked=true;const b=t.querySelector('#nscPublishImport');b.disabled=true;msg('Validating school membership and saving approved dates…');try{if(options.stage){
+   const selected=rows.filter(row=>row.selected);
+   if(!selected.length||selected.length>220||selected.some(row=>!dateOK(row.date)||!row.title.trim()||!['holiday','working'].includes(row.kind)))throw Error('Review the selected calendar dates first.');
+   const days=new Map();
+   for(const row of selected){if(days.has(row.date)&&days.get(row.date)!==row.kind)throw Error('A date cannot be both holiday and working.');days.set(row.date,row.kind);}
+   options.stage(selected.map(({date,title,kind,source})=>({date,title:title.trim(),kind,source})));dlg.close();return;
+  }const result=await persist(rows);msg(result.saved+' dates saved; '+result.duplicates+' duplicates skipped. Your shared calendar and attendance reports will use these dates.');window.NOOR_SCHOOL_CALENDAR?.open?.();}catch(err){msg('Import stopped: '+err.message,true);}finally{locked=false;b.disabled=false;}};
  }
  dlg.querySelector('#nscImportFile').onchange=async e=>{
   const file=e.target.files?.[0];if(!file)return;msg('Reading '+file.name+' …');rows=[];render();

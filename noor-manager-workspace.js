@@ -103,6 +103,55 @@ function schoolSetup(c,groups){
   setup.querySelector('[data-setup-calendar]').onclick=()=>{if(same(c))window.NOOR_CALENDAR_IMPORT.open();};
  return setup;
 }
+function setupDraft(c,groups){
+ const panel=document.createElement('section');panel.className='nm-panel';
+ const selected=(items)=>items.map(group=>'<option value="'+E(group.id)+'">'+E([groups.find(p=>p.id===group.parent_group_id)?.name,group.name].filter(Boolean).join(' · '))+'</option>').join('');
+ const classes=groups.filter(group=>group.group_type==='class'),reportGroups=groups.filter(group=>['class','section'].includes(group.group_type));
+ panel.innerHTML='<form><h2>Set up your school</h2>'+
+  '<fieldset><legend>Class and sections</legend><div class="nm-fields"><label>Existing class<select name="class_id"><option value="">Choose class</option>'+selected(classes)+'</select></label><label>Or new class<input name="class_name" maxlength="160"></label><label>New class type<select name="education_path"><option value="school">School</option><option value="university">College</option></select></label><label>New sections<textarea name="sections" rows="2" placeholder="One section per line"></textarea></label></div></fieldset>'+
+  '<fieldset><legend>Subjects and exam names</legend><div class="nm-fields"><label>Apply to<select name="report_group"><option value="">Class selected above</option>'+selected(reportGroups)+'</select></label><label>Subjects<textarea name="subjects" rows="3" placeholder="One subject per line"></textarea></label><label>Term 1 name<input name="term1" maxlength="90"></label><label>Term 2 name<input name="term2" maxlength="90"></label><label>Final exam name<input name="term3" maxlength="90"></label></div></fieldset>'+
+  '<fieldset><legend>Period timings</legend><div data-slot-rows></div><button type="button" class="btn light" data-add-slot>Add period</button></fieldset>'+
+  '<fieldset><legend>School calendar and stamp</legend><button type="button" class="btn light" data-stage-calendar>Upload and review calendar</button><p data-calendar-draft></p><label>School stamp image<input name="stamp" type="file" accept="image/png,image/jpeg,image/webp"></label></fieldset>'+
+  '<div class="nm-fields"><button class="btn" type="submit">Save All</button></div><p data-draft-status role="status"></p></form>';
+ const form=panel.querySelector('form'),f=form.elements,status=panel.querySelector('[data-draft-status]'),slotRows=panel.querySelector('[data-slot-rows]');
+ let calendar=[];
+ panel.querySelector('[data-add-slot]').onclick=()=>{
+  if(slotRows.children.length>=20)return;
+  const row=document.createElement('div');row.className='nm-fields';
+  row.innerHTML='<label>Period number<input data-period-number type="number" min="1" max="20" required></label><label>Start<input data-start-time type="time" required></label><label>End<input data-end-time type="time" required></label><button type="button" class="btn light">Remove period</button>';
+  row.querySelector('button').onclick=()=>row.remove();slotRows.append(row);
+ };
+ panel.querySelector('[data-stage-calendar]').onclick=()=>{if(same(c))window.NOOR_CALENDAR_IMPORT.open({stage:rows=>{
+  if(!same(c)||!panel.isConnected)return;
+  calendar=rows;panel.querySelector('[data-calendar-draft]').textContent=rows.length+' reviewed dates ready to save.';
+ }});};
+ const lines=value=>[...new Set(value.split(/\r?\n/).map(item=>item.trim()).filter(Boolean))];
+ form.onsubmit=async event=>{
+  event.preventDefault();if(!same(c))return;
+  const button=form.querySelector('[type=submit]');if(button.disabled)return;
+  button.disabled=true;status.textContent='Saving school setup…';
+  try{
+   const sections=lines(f.sections.value),subjects=lines(f.subjects.value);
+   const exams=Object.fromEntries(['term1','term2','term3'].map(key=>[key,f[key].value.trim()]).filter(([,value])=>value));
+   const slots=[...slotRows.children].map(row=>({period_number:Number(row.querySelector('[data-period-number]').value),start_time:row.querySelector('[data-start-time]').value,end_time:row.querySelector('[data-end-time]').value}));
+   if(new Set(slots.map(slot=>slot.period_number)).size!==slots.length)throw Error('Enter each period number once.');
+   const file=f.stamp.files?.[0],className=f.class_name.value.trim();
+   if(!className&&!sections.length&&!subjects.length&&!Object.keys(exams).length&&!slots.length&&!calendar.length&&!file)throw Error('Enter at least one change to save.');
+   const payload={class_name:className,class_id:f.class_id.value,education_path:f.education_path.value,sections,report_group:f.report_group.value,slots,calendar};
+   if(subjects.length)payload.subjects=subjects;
+   if(Object.keys(exams).length)payload.exams=exams;
+   if(file){const image=await window.NOOR_ANNUAL_REPORTS.approvalImage(file,'School stamp');payload.stamp={jpeg_base64:image.url.split(',')[1],width:image.width,height:image.height};}
+   if(!same(c))throw Error('Account changed.');
+   await rpc(c,'noor_save_school_setup',{p_institution:c.school,p_setup:payload});
+   window.dispatchEvent(new CustomEvent('noor:timetable-saved'));
+   if(panel.isConnected){
+    await tasks(document.getElementById('view-manager-tasks'),'School setup saved.');
+   }
+  }catch(error){if(status.isConnected)status.textContent=error.message;}
+  finally{button.disabled=false;}
+ };
+ return panel;
+}
 async function overview(view){
  const request=++version;
  view.textContent='Loading your dashboard…';
@@ -117,7 +166,7 @@ async function overview(view){
   view.replaceChildren(root);
  }catch(error){if(request===version&&view.isConnected)view.textContent='Dashboard unavailable: '+error.message;}
 }
-async function tasks(view){
+async function tasks(view,savedMessage=""){
  const request=++version;
  view.textContent='Loading your school tasks…';
  try{
@@ -126,10 +175,13 @@ async function tasks(view){
   if(request!==version||!same(c)||!view.isConnected)return;
   const root=document.createElement('section');
   root.className='nm-root';
-  root.innerHTML='<header><div><h1>Tasks</h1><p>'+E(A().school?.name||'School')+'</p></div></header><div data-task-setup></div><div data-task-stamp></div>';
-  root.querySelector('[data-task-setup]').append(schoolSetup(c,groups));
+  root.innerHTML='<header><div><h1>Tasks</h1><p>'+E(A().school?.name||'School')+'</p></div></header><p role="status" data-setup-complete></p><div data-task-setup></div><section class="nm-panel"><h2>Reports</h2><div class="nm-fields" data-task-reports></div></section><details data-task-tools><summary>Open existing tools and reports</summary></details>';
+  root.querySelector('[data-setup-complete]').textContent=savedMessage;
+  root.querySelector('[data-task-setup]').append(setupDraft(c,groups));
+  const tools=schoolSetup(c,groups);
+  root.querySelector('[data-task-reports]').append(tools.querySelector('[data-setup-open-reports]'),tools.querySelector('[data-school-export]'),tools.querySelector('[data-setup-status]'));
+  root.querySelector('[data-task-tools]').append(tools);
   view.replaceChildren(root);
-  await window.NOOR_ANNUAL_REPORTS?.stampSettings(root.querySelector('[data-task-stamp]'));
  }catch(error){if(request===version&&view.isConnected)view.textContent='School tasks unavailable: '+error.message;}
 }
 async function open(options={}){

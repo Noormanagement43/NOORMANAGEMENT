@@ -10,6 +10,10 @@ const monthRows=d=>{
  for(let i=0;i<12;i++){const dt=new Date(Date.UTC(y,m+i,1)),key=dt.toISOString().slice(0,7);if(key>d.year.end_date.slice(0,7))break;rows.push({name:dt.toLocaleString('en-IN',{month:'long',timeZone:'UTC'}),...(d.monthly.find(x=>x.key===key)||{working:0,present:0,absent:0,late:0,leave:0,unmarked:0})});}
  return rows;
 };
+function formatIcon(format){
+ const excel=format==='excel',letter=excel?'X':'W',color=excel?'#107c41':'#185abd';
+ return '<svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="6" y="2" width="16" height="20" rx="3" fill="'+color+'" opacity=".18"/><path d="M14 7h5m-5 5h5m-5 5h5" stroke="'+color+'" stroke-width="1.5"/><rect x="2" y="5" width="13" height="14" rx="2" fill="'+color+'"/><text x="8.5" y="15.5" text-anchor="middle" fill="white" font-family="system-ui,sans-serif" font-size="9" font-weight="700">'+letter+'</text></svg>';
+}
 function contents(d,type){
  if(type==='register'){
   const school=d.c.schoolInfo.name||'School',student='Class attendance register',group=d.s.class_label||'Class',year=d.year.label||'';
@@ -58,11 +62,13 @@ function xlsx(d,type){
   }).join('')+'</row>');
  };
  add([x.school],1);add([x.title+' · '+x.year],1);
- add(['Student',x.student,'Class / Section',x.group,'Roll',d.s.roll_number||'—']);add(['Academic period',x.period]);add(x.headers,2);
- x.rows.forEach(r=>add(r));add([],0);add(['Summary'],1);x.summary.forEach(r=>add(r));
+ add(['Student',x.student,'Class / Section',x.group,'Roll',d.s.roll_number||'—']);add(['Academic period',x.period]);add(x.register?['Date',...x.headers]:x.headers,2);
+ x.rows.forEach(r=>add(x.register?[x.period,...r]:r));add([],0);add(['Summary'],1);x.summary.forEach(r=>add(r));
  add([],0);add([x.note]);
- const sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="25" customWidth="1"/><col min="2" max="20" width="18" customWidth="1"/></cols><sheetData>'+rows.join('')+'</sheetData><pageMargins left=".35" right=".35" top=".5" bottom=".5" header=".2" footer=".2"/></worksheet>';
- const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Aptos"/></font><font><b/><sz val="12"/><color rgb="FF5A233C"/><name val="Aptos"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF4DDE6"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0"/></cellXfs></styleSheet>';
+ const columns=x.register?'<col min="1" max="1" width="15" customWidth="1"/><col min="2" max="2" width="34" customWidth="1"/><col min="3" max="3" width="14" customWidth="1"/><col min="4" max="4" width="28" customWidth="1"/><col min="5" max="5" width="18" customWidth="1"/>':'<col min="1" max="1" width="25" customWidth="1"/><col min="2" max="20" width="18" customWidth="1"/>';
+ const filter=x.register&&x.rows.length?'<autoFilter ref="A5:E'+(5+x.rows.length)+'"/>':'';
+ const sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+columns+'</cols><sheetData>'+rows.join('')+'</sheetData>'+filter+'<pageMargins left=".35" right=".35" top=".5" bottom=".5" header=".2" footer=".2"/></worksheet>';
+ const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Aptos"/></font><font><b/><sz val="12"/><color rgb="FF5A233C"/><name val="Aptos"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF4DDE6"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
  return zip({
   '[Content_Types].xml':'<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
   '_rels/.rels':'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
@@ -133,11 +139,14 @@ function exportFile(d,type,format){
 function exportRegister({school,group,date,students,marks}){
  if(!Array.isArray(students)||!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Choose a valid date and class.');
  const seen=new Map();
- for(const record of marks||[]){if(record.student_membership_id&&!seen.has(record.student_membership_id))seen.set(record.student_membership_id,record.attendance_status);}
+ for(const record of marks||[]){
+  const id=record.student_membership_id,prior=seen.get(id);
+  if(id&&(!prior||String(record.marked_at||'')>String(prior.marked_at||'')))seen.set(id,record);
+ }
  const d={c:{schoolInfo:{name:school||'School'},group:{name:group||'Class'}},
  s:{name:'Attendance-Register',class_label:group||'Class'},year:{start_date:date,end_date:date,label:date},
- registerRows:students.map(s=>({name:s.name||'Student',roll:s.roll_number||'—',group:group||'Class',status:seen.get(s.membership_id)||'Not marked'}))};
+ registerRows:students.map(s=>({name:s.name||'Student',roll:String(s.roll_number??'').trim()||'—',group:group||'Class',status:seen.get(s.membership_id)?.attendance_status||'Not marked'}))};
  return d;
 }
-window.NOOR_REPORT_FILES=Object.freeze({exportFile,exportRegister,xlsx,docx,pdf,contents});
+window.NOOR_REPORT_FILES=Object.freeze({exportFile,exportRegister,formatIcon,xlsx,docx,pdf,contents});
 })();

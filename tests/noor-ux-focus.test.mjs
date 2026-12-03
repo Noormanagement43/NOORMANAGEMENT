@@ -9,9 +9,10 @@ test('teacher has one concise navigation list with combined learning resources',
   const menu=page.split("if(role==='teacher')return ")[1]?.split("if(role==='parent')return ")[0];
   assert.ok(menu,'Teacher navigation must exist');
   const ids=[...menu.matchAll(/\{id:'([^']+)'/g)].map(m=>m[1]);
-  assert.equal(ids.length,10);
-  assert.equal(new Set(ids).size,10);
+  assert.equal(ids.length,11);
+  assert.equal(new Set(ids).size,11);
   assert.deepEqual(ids.slice(0,5),['overview','attendance','today-note','schedules','teacher-classroom']);
+  assert.ok(ids.includes('class-performance'));
   assert.ok(!ids.includes('rubric-assistant')&&!ids.includes('teaching-diary')&&!ids.includes('student-gaps'),'Specialist tools should stay inside the advanced studio, not duplicate sidebar entries');
   assert.ok(page.includes('noor-role-focus.css'));
   assert.doesNotMatch(page,/id="creatorGeminiKey"|id="creatorBrevoKey"|btnSaveCreatorKeys|https:\/\/api\.brevo\.com\/v3\/smtp\/email/);

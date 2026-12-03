@@ -14,15 +14,15 @@ test('search clear control dispatches input and change to existing handlers',()=
  assert.match(js,/input\.dispatchEvent\(new Event\('input'/);
  assert.match(js,/input\.dispatchEvent\(new Event\('change'/);
 });
-test('principal gets exactly eight navigation items and manager gets operational pages',()=>{
+test('principal and manager get the Reports navigation entry',()=>{
  const html=read('index.html');
  const nav=html.slice(html.indexOf('function navConfig()'),html.indexOf('function renderMobileNav()'));
  const principal=nav.match(/if\(\['owner','principal'\]\.includes\(role\)\)return \[(.*?)\];if\(role==='manager'\)/s);
  assert.ok(principal);
- assert.equal((principal[1].match(/\{id:/g)||[]).length,8);
- for(const id of ['overview','live-analytics','student-directory','staff-management','manager-activities','feature-controls','notices','settings'])assert.ok(principal[1].includes("id:'"+id+"'"));
+ assert.equal((principal[1].match(/\{id:/g)||[]).length,9);
+ for(const id of ['overview','live-analytics','student-directory','class-performance','staff-management','manager-activities','feature-controls','notices','settings'])assert.ok(principal[1].includes("id:'"+id+"'"));
  const manager=nav.slice(nav.indexOf("if(role==='manager')return"));
- for(const id of ['classes','schedules','attendance','assessments','manager'])assert.ok(manager.includes("id:'"+id+"'"));
+ for(const id of ['classes','schedules','attendance','assessments','manager','class-performance'])assert.ok(manager.includes("id:'"+id+"'"));
  assert.match(html,/open\(\{activityOnly:true\}\)/);
  const workspace=read('noor-manager-workspace.js');
  assert.match(workspace,/if\(activityOnly\).*\.remove\(\)/);

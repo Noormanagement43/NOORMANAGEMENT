@@ -70,13 +70,7 @@ async function entry(c,host,mode,groups,initialGroup=null){
  host._hasUnsaved=()=>dirty;
  if(initialGroup){const chosen=groups.find(g=>g.id===initialGroup);if(!chosen)throw Error('Class/section is unavailable.');f.class.value=chosen.parent_group_id||chosen.id;f.class.onchange();f.group.value=chosen.id;if(f.group.value!==chosen.id)throw Error('Choose an available section.');await host.querySelector('[data-load]').onclick();}
 }
-async function open(options={}){
- const activityOnly=options.activityOnly===true;
- const view=document.getElementById(activityOnly?'view-manager-activities':'view-manager');if(!view)return;const own=++version;view.innerHTML='<section class="panel">Loading your school manager workspace…</section>';
- try{const c=await context(),groups=activityOnly?[]:(await window.NOOR_SCHOOL_STRUCTURE.fetchGroups(c.db,c.school)).filter(g=>g.is_active);if(own!==version||!same(c))return;
- view.innerHTML='<section class="nm-root"><header><div><h1>Manager</h1><p>'+E(A().school?.name||'School')+' · Class attendance, marks and accountable activity</p></div><button type="button" class="btn light" data-refresh>Refresh activity</button></header><details class="nm-panel nm-accounts"><summary>Manager accounts &amp; joining</summary><p>Each person uses their own email and password. Additional managers join this school using its Management join code. Every manager keeps a separate activity history.</p><div class="nm-roster" data-manager-roster></div></details><div class="nm-tabs" role="group" aria-label="Manager tools"><button class="btn" data-mode="attendance" aria-pressed="true">Attendance</button><button class="btn light" data-mode="marks" aria-pressed="false">Enter Marks</button><button class="btn light" data-mode="activity" aria-pressed="false">Activity History</button></div><section class="nm-panel" data-editor></section><section class="nm-panel" data-history><header><h2>Manager activity</h2><span data-manager-sync role="status">Syncing…</span></header><label>Manager<select data-manager-filter aria-label="Manager"><option value="">All permitted managers</option></select></label><div data-manager-events></div><button type="button" class="btn light" data-older hidden>Older activity</button></section></section>';
- const root=view.querySelector('.nm-root'),editor=root.querySelector('[data-editor]');if(activityOnly){root.querySelector('h1').textContent='Manager Activities';root.querySelector('header p').textContent='Read-only attendance, marks and manager audit history';root.querySelector('.nm-tabs').remove();editor.remove();}else root.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{if(editor._hasUnsaved?.()&&!confirm('Discard unsaved entries and switch tools?'))return;root.querySelectorAll('[data-mode]').forEach(x=>{x.classList.toggle('light',x!==b);x.setAttribute('aria-pressed',String(x===b));});editor.hidden=b.dataset.mode==='activity';if(!editor.hidden)entry(c,editor,b.dataset.mode,groups);else root.querySelector('[data-history]').scrollIntoView({block:'start'});});
- if(!activityOnly){
+function schoolSetup(c,groups){
   const setup=document.createElement('section');
   setup.className='nm-panel';
   const eligible=groups.filter(g=>['class','section'].includes(g.group_type));
@@ -84,7 +78,6 @@ async function open(options={}){
    const parent=eligible.find(x=>x.id===g.parent_group_id);
    return '<option value="'+E(g.id)+'">'+E(parent?parent.name+' · '+g.name:g.name)+'</option>';
   }).join('')+'</select></label><button type="button" class="btn light" data-setup-reports disabled>Subjects &amp; Exam Names</button><button type="button" class="btn light" data-setup-calendar>Upload School Calendar</button></div><p role="status" data-setup-status></p>';
-  root.querySelector('.nm-tabs').before(setup);
   const picker=setup.querySelector('[data-setup-group]'),reports=setup.querySelector('[data-setup-reports]'),status=setup.querySelector('[data-setup-status]');
   picker.onchange=()=>{reports.disabled=!picker.value;status.textContent='';};
   reports.onclick=async()=>{
@@ -95,7 +88,30 @@ async function open(options={}){
    finally{reports.disabled=!picker.value;}
   };
   setup.querySelector('[data-setup-calendar]').onclick=()=>{if(same(c))window.NOOR_CALENDAR_IMPORT.open();};
- }
+ return setup;
+}
+async function overview(view){
+ const request=++version;
+ view.textContent='Loading your school setup…';
+ try{
+  const c=await context();
+  const groups=(await window.NOOR_SCHOOL_STRUCTURE.fetchGroups(c.db,c.school)).filter(g=>g.is_active);
+  if(request!==version||!same(c)||!view.isConnected)return;
+  const root=document.createElement('section');
+  root.className='nm-root';
+  root.innerHTML='<header><div><h1>Manager Dashboard</h1><p>'+E(A().school?.name||'School')+'</p></div><button type="button" class="btn light" data-operations>Manager Operations</button></header>';
+  root.querySelector('[data-operations]').onclick=()=>A().openView('manager');
+  root.append(schoolSetup(c,groups));
+  view.replaceChildren(root);
+ }catch(error){if(request===version&&view.isConnected)view.textContent='School setup unavailable: '+error.message;}
+}
+async function open(options={}){
+ const activityOnly=options.activityOnly===true;
+ const view=document.getElementById(activityOnly?'view-manager-activities':'view-manager');if(!view)return;const own=++version;view.innerHTML='<section class="panel">Loading your school manager workspace…</section>';
+ try{const c=await context(),groups=activityOnly?[]:(await window.NOOR_SCHOOL_STRUCTURE.fetchGroups(c.db,c.school)).filter(g=>g.is_active);if(own!==version||!same(c))return;
+ view.innerHTML='<section class="nm-root"><header><div><h1>Manager</h1><p>'+E(A().school?.name||'School')+' · Class attendance, marks and accountable activity</p></div><button type="button" class="btn light" data-refresh>Refresh activity</button></header><details class="nm-panel nm-accounts"><summary>Manager accounts &amp; joining</summary><p>Each person uses their own email and password. Additional managers join this school using its Management join code. Every manager keeps a separate activity history.</p><div class="nm-roster" data-manager-roster></div></details><div class="nm-tabs" role="group" aria-label="Manager tools"><button class="btn" data-mode="attendance" aria-pressed="true">Attendance</button><button class="btn light" data-mode="marks" aria-pressed="false">Enter Marks</button><button class="btn light" data-mode="activity" aria-pressed="false">Activity History</button></div><section class="nm-panel" data-editor></section><section class="nm-panel" data-history><header><h2>Manager activity</h2><span data-manager-sync role="status">Syncing…</span></header><label>Manager<select data-manager-filter aria-label="Manager"><option value="">All permitted managers</option></select></label><div data-manager-events></div><button type="button" class="btn light" data-older hidden>Older activity</button></section></section>';
+ const root=view.querySelector('.nm-root'),editor=root.querySelector('[data-editor]');if(activityOnly){root.querySelector('h1').textContent='Manager Activities';root.querySelector('header p').textContent='Read-only attendance, marks and manager audit history';root.querySelector('.nm-tabs').remove();editor.remove();}else root.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{if(editor._hasUnsaved?.()&&!confirm('Discard unsaved entries and switch tools?'))return;root.querySelectorAll('[data-mode]').forEach(x=>{x.classList.toggle('light',x!==b);x.setAttribute('aria-pressed',String(x===b));});editor.hidden=b.dataset.mode==='activity';if(!editor.hidden)entry(c,editor,b.dataset.mode,groups);else root.querySelector('[data-history]').scrollIntoView({block:'start'});});
+ if(!activityOnly)root.querySelector('.nm-tabs').before(schoolSetup(c,groups));
  const latest=()=>{root.querySelector('[data-manager-events]').dataset.expanded='';activity(c,root);};root.querySelector('[data-refresh]').onclick=latest;root.querySelector('[data-manager-filter]').onchange=latest;root.querySelector('[data-older]').onclick=()=>activity(c,root,true);if(!activityOnly)await entry(c,editor,'attendance',groups);await activity(c,root);connect(c,root);
  }catch(e){if(own===version)view.textContent='Manager workspace unavailable: '+e.message;}
 }
@@ -104,5 +120,5 @@ async function openAttendance(group){
  document.getElementById('noorDirectAttendance')?.close();const d=document.createElement('dialog');d.id='noorDirectAttendance';d.className='nh-record-dialog nm-root';const parent=groups.find(x=>x.id===g.parent_group_id);d.innerHTML='<header><div><h2>Attendance · '+E([parent?.name,g.name].filter(Boolean).join(' · '))+'</h2><small>'+E(A().school?.name||'School')+'</small></div><button type="button" data-close aria-label="Close">×</button></header><section class="nm-panel" data-direct-register></section>';document.querySelector('#workspace .content').append(d);d.showModal();const tick=setInterval(()=>{if(!same(c))d.close();},400);d.addEventListener('close',()=>{clearInterval(tick);d.remove();});d.querySelector('[data-close]').onclick=()=>{if(d.querySelector('[data-direct-register]')._hasUnsaved?.()&&!confirm('Discard unsaved attendance and close?'))return;d.close();};d.addEventListener('cancel',e=>{if(d.querySelector('[data-direct-register]')._hasUnsaved?.()&&!confirm('Discard unsaved attendance and close?'))e.preventDefault();});
  try{await entry(c,d.querySelector('[data-direct-register]'),'attendance',groups,group);}catch(error){if(same(c)&&d.isConnected)d.querySelector('[data-direct-register]').textContent=error.message;}
 }
-window.NOOR_MANAGER_WORKSPACE=Object.freeze({open,openAttendance,context,collectMarks,attendanceRecords,activityHTML});
+window.NOOR_MANAGER_WORKSPACE=Object.freeze({open,overview,openAttendance,context,collectMarks,attendanceRecords,activityHTML});
 })();

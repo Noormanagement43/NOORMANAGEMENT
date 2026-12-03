@@ -44,5 +44,5 @@ test('student schedule is one direct daily period list and notes remain teacher-
  assert.ok(start>=0&&end>start);
  assert.doesNotMatch(s.slice(start,end),/days\.map|Repeating period schedule/);
  assert.match(s,/Teacher-Published Notes/);
- assert.match(s,/sp-welcome-date/);
+ assert.match(s,/const profile=studentIdCard\(me,school\)/);
 });

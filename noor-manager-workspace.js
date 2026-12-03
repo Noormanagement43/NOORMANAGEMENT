@@ -105,18 +105,32 @@ function schoolSetup(c,groups){
 }
 async function overview(view){
  const request=++version;
- view.textContent='Loading your school setup…';
+ view.textContent='Loading your dashboard…';
+ try{
+  const c=await context();
+  if(request!==version||!same(c)||!view.isConnected)return;
+  const root=document.createElement('section');
+  root.className='nm-root';
+  root.innerHTML='<header><div><h1>Manager Dashboard</h1><p>'+E(A().school?.name||'School')+'</p></div><button type="button" class="btn light" data-operations>Manager Operations</button></header><section class="nm-panel"><h2>School setup</h2><p>Set up classes, exams, period timings, calendar and reports.</p><button type="button" class="btn" data-school-tasks>Open Tasks</button></section>';
+  root.querySelector('[data-operations]').onclick=()=>A().openView('manager');
+  root.querySelector('[data-school-tasks]').onclick=()=>A().openView('manager-tasks');
+  view.replaceChildren(root);
+ }catch(error){if(request===version&&view.isConnected)view.textContent='Dashboard unavailable: '+error.message;}
+}
+async function tasks(view){
+ const request=++version;
+ view.textContent='Loading your school tasks…';
  try{
   const c=await context();
   const groups=(await window.NOOR_SCHOOL_STRUCTURE.fetchGroups(c.db,c.school)).filter(g=>g.is_active);
   if(request!==version||!same(c)||!view.isConnected)return;
   const root=document.createElement('section');
   root.className='nm-root';
-  root.innerHTML='<header><div><h1>Manager Dashboard</h1><p>'+E(A().school?.name||'School')+'</p></div><button type="button" class="btn light" data-operations>Manager Operations</button></header>';
-  root.querySelector('[data-operations]').onclick=()=>A().openView('manager');
-  root.append(schoolSetup(c,groups));
+  root.innerHTML='<header><div><h1>Tasks</h1><p>'+E(A().school?.name||'School')+'</p></div></header><div data-task-setup></div><div data-task-stamp></div>';
+  root.querySelector('[data-task-setup]').append(schoolSetup(c,groups));
   view.replaceChildren(root);
- }catch(error){if(request===version&&view.isConnected)view.textContent='School setup unavailable: '+error.message;}
+  await window.NOOR_ANNUAL_REPORTS?.stampSettings(root.querySelector('[data-task-stamp]'));
+ }catch(error){if(request===version&&view.isConnected)view.textContent='School tasks unavailable: '+error.message;}
 }
 async function open(options={}){
  const activityOnly=options.activityOnly===true;
@@ -124,7 +138,6 @@ async function open(options={}){
  try{const c=await context(),groups=activityOnly?[]:(await window.NOOR_SCHOOL_STRUCTURE.fetchGroups(c.db,c.school)).filter(g=>g.is_active);if(own!==version||!same(c))return;
  view.innerHTML='<section class="nm-root"><header><div><h1>Manager</h1><p>'+E(A().school?.name||'School')+' · Class attendance, marks and accountable activity</p></div><button type="button" class="btn light" data-refresh>Refresh activity</button></header><details class="nm-panel nm-accounts"><summary>Manager accounts &amp; joining</summary><p>Each person uses their own email and password. Additional managers join this school using its Management join code. Every manager keeps a separate activity history.</p><div class="nm-roster" data-manager-roster></div></details><div class="nm-tabs" role="group" aria-label="Manager tools"><button class="btn" data-mode="attendance" aria-pressed="true">Attendance</button><button class="btn light" data-mode="marks" aria-pressed="false">Enter Marks</button><button class="btn light" data-mode="activity" aria-pressed="false">Activity History</button></div><section class="nm-panel" data-editor></section><section class="nm-panel" data-history><header><h2>Manager activity</h2><span data-manager-sync role="status">Syncing…</span></header><label>Manager<select data-manager-filter aria-label="Manager"><option value="">All permitted managers</option></select></label><div data-manager-events></div><button type="button" class="btn light" data-older hidden>Older activity</button></section></section>';
  const root=view.querySelector('.nm-root'),editor=root.querySelector('[data-editor]');if(activityOnly){root.querySelector('h1').textContent='Manager Activities';root.querySelector('header p').textContent='Read-only attendance, marks and manager audit history';root.querySelector('.nm-tabs').remove();editor.remove();}else root.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{if(editor._hasUnsaved?.()&&!confirm('Discard unsaved entries and switch tools?'))return;root.querySelectorAll('[data-mode]').forEach(x=>{x.classList.toggle('light',x!==b);x.setAttribute('aria-pressed',String(x===b));});editor.hidden=b.dataset.mode==='activity';if(!editor.hidden)entry(c,editor,b.dataset.mode,groups);else root.querySelector('[data-history]').scrollIntoView({block:'start'});});
- if(!activityOnly)root.querySelector('.nm-tabs').before(schoolSetup(c,groups));
  const latest=()=>{root.querySelector('[data-manager-events]').dataset.expanded='';activity(c,root);};root.querySelector('[data-refresh]').onclick=latest;root.querySelector('[data-manager-filter]').onchange=latest;root.querySelector('[data-older]').onclick=()=>activity(c,root,true);if(!activityOnly)await entry(c,editor,'attendance',groups);await activity(c,root);connect(c,root);
  }catch(e){if(own===version)view.textContent='Manager workspace unavailable: '+e.message;}
 }
@@ -133,5 +146,5 @@ async function openAttendance(group){
  document.getElementById('noorDirectAttendance')?.close();const d=document.createElement('dialog');d.id='noorDirectAttendance';d.className='nh-record-dialog nm-root';const parent=groups.find(x=>x.id===g.parent_group_id);d.innerHTML='<header><div><h2>Attendance · '+E([parent?.name,g.name].filter(Boolean).join(' · '))+'</h2><small>'+E(A().school?.name||'School')+'</small></div><button type="button" data-close aria-label="Close">×</button></header><section class="nm-panel" data-direct-register></section>';document.querySelector('#workspace .content').append(d);d.showModal();const tick=setInterval(()=>{if(!same(c))d.close();},400);d.addEventListener('close',()=>{clearInterval(tick);d.remove();});d.querySelector('[data-close]').onclick=()=>{if(d.querySelector('[data-direct-register]')._hasUnsaved?.()&&!confirm('Discard unsaved attendance and close?'))return;d.close();};d.addEventListener('cancel',e=>{if(d.querySelector('[data-direct-register]')._hasUnsaved?.()&&!confirm('Discard unsaved attendance and close?'))e.preventDefault();});
  try{await entry(c,d.querySelector('[data-direct-register]'),'attendance',groups,group);}catch(error){if(same(c)&&d.isConnected)d.querySelector('[data-direct-register]').textContent=error.message;}
 }
-window.NOOR_MANAGER_WORKSPACE=Object.freeze({open,overview,openAttendance,context,collectMarks,attendanceRecords,activityHTML});
+window.NOOR_MANAGER_WORKSPACE=Object.freeze({open,overview,tasks,openAttendance,context,collectMarks,attendanceRecords,activityHTML});
 })();

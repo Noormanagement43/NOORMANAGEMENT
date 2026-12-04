@@ -32,7 +32,7 @@ test('teacher dashboard metrics are drawn from real period records',async()=>{
   assert.doesNotMatch(code,/Saved periods|Periods complete|Subject-Wise Teaching Progress|Period Timeline/);
   assert.match(code,/ntClassSummary/);
   assert.match(code,/dataset\.action==='take-attendance'/);
-  assert.match(code,/dataset\.action==='upload-resource'/);
+  assert.doesNotMatch(code,/dataset\.action==='upload-resource'/);
 });
 
 test('existing large profile portraits and photo editing remain untouched',async()=>{

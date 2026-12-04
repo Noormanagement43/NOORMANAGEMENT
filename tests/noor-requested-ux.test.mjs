@@ -38,11 +38,11 @@ test('class section labels no longer load fruit photographs',()=>{
  const s=file('noor-class-visuals.js');
  assert.doesNotMatch(s,/sections\/mango\.jpg|sections\/apple\.jpg|<img class="noor-section-photo"/);
 });
-test('student schedule is one direct daily period list and notes remain teacher-published',()=>{
+test('student schedule is one direct daily period list and retired notes are absent',()=>{
  const s=file('student-portal.js');
  const start=s.indexOf('function schedule(){'),end=s.indexOf('function studentNotices()',start);
  assert.ok(start>=0&&end>start);
  assert.doesNotMatch(s.slice(start,end),/days\.map|Repeating period schedule/);
- assert.match(s,/Teacher-Published Notes/);
+ assert.doesNotMatch(s,/Teacher-Published Notes|spLearningSubject/);
  assert.match(s,/const profile=studentIdCard\(me,school\)/);
 });

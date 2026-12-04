@@ -734,7 +734,7 @@ async function loadAudit(){
 }
 function renderView(id){
  const funcs={
- 'teaching':()=>renderTeaching(),'weekly-plan':()=>renderWeekly(),'daily-report':()=>renderDaily(),
+ 'weekly-plan':()=>renderWeekly(),'daily-report':()=>renderDaily(),
  'academic-monitoring':()=>renderMonitoring(),'notes':()=>renderStudentNotes(),
  'student-directory':()=>renderContextThen('student'),'teacher-directory':()=>renderContextThen('teacher'),
  'staff-management':()=>renderStaff(),'attendance':()=>role()==='teacher'&&window.NOOR_TEACHER_ATTENDANCE?.open?window.NOOR_TEACHER_ATTENDANCE.open():renderAttendance(),'schedules':()=>renderSchedules(),

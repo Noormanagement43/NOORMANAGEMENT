@@ -12,13 +12,16 @@ function clock(tz){const ps=new Intl.DateTimeFormat('en-GB',{timeZone:tz,year:'n
 
 // The dashboard is a current-time view; full schedules remain in Staff → All Periods.
 function activePeriods(periods,runs,now){
- return periods.filter(p=>{
+ const live=periods.filter(p=>{
   const start=String(p.start_time||'').slice(0,5),end=String(p.end_time||'').slice(0,5),run=runs.get(p.id);
   return (p.weekday==null||Number(p.weekday)===now.weekday)&&(!p.block_type||p.block_type==='class')&&
    (!p.approval_status||p.approval_status==='approved')&&
    /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(end)&&
-   start<=now.time&&now.time<end&&!p.completed&&!['done','completed'].includes(run?.status)&&p.progress_status!=='completed';
- }).sort((a,b)=>a.start_time.localeCompare(b.start_time));
+   (p.lesson_date===now.day&&Boolean(now.day)&&p.progress_status==='ongoing'||start<=now.time&&now.time<end)&&!p.completed&&!['done','completed'].includes(run?.status)&&p.progress_status!=='completed';
+ });
+ const started=p=>Boolean(now.day&&p.lesson_date===now.day&&p.progress_status==='ongoing');
+ const manualTeachers=new Set(live.filter(started).map(p=>p.teacher_id).filter(Boolean));
+ return live.filter(p=>started(p)||!manualTeachers.has(p.teacher_id)).sort((a,b)=>a.start_time.localeCompare(b.start_time));
 }
 
 async function periodPortraits(periods,teachers,db,canonical,sid,uid){

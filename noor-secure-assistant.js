@@ -9,8 +9,8 @@ const topics={
  periods:{label:'My periods',match:/period|timetable|time table|schedule|weekly.*class/i,steps:'Choose My Periods to view your schedule. To create or change a period, choose Edit Timetable, select the day, time slot, class, section and subject, then review and save.'},
  marks:{label:'Marks & annual reports',match:/marks?|annual|report|result|progress|exam.*score/i,steps:'Choose your class and section, then View results. Open Annual Report beside the correct student. Choose Annual Marks Report → Add / Upload Marks. Select the academic year, subject and assessment, enter the actual marks, then review and save.'},
  attendance:{label:'Attendance',match:/attend|present|absent|late|leave|hazri/i,steps:'Choose your class, section and date. Tap one circle for each student: Present, Absent, Late or Leave. Review all students, then choose Save attendance.'},
- notes:{label:'Class notes',match:/note|homework|today.*work/i,steps:'Open Class Notes or Today’s Note. Teachers choose their class and subject, add the instructions or picture, then review and publish. Students can view notes shared with their class.'},
- tests:{label:'Tests & assignments',match:/test|quiz|assignment|paper/i,steps:'Open Assignments & Smart Notes, then Assignments. Choose your class, subject and test settings. Review generated questions before publishing. Students should complete and submit their assigned paper.'},
+ notes:{label:'Today’s Homework',match:/homework|today.*work/i,steps:'Teachers can publish homework from Today’s Note. Students can open Today’s Homework from their dashboard.'},
+ tests:{label:'Tests & assignments',match:/test|quiz|assignment|paper/i,steps:'Open Assignments. Choose your class, subject and test settings. Review generated questions before publishing. Students should complete and submit their assigned paper.'},
  analytics:{label:'Analytics',match:/analytic|insight|weak|performance/i,steps:'Open Live Analytics. Use the available class, subject and date filters to view insights based on saved school records.'},
  notices:{label:'Notices & meetings',match:/notice|meeting|email|message/i,steps:'Open Notices & Meetings. Staff with permission can choose the message type, recipients and channel. Review the recipients and content before sending.'},
  calendar:{label:'School calendar',match:/calendar|holiday|event/i,steps:'Open the School Calendar and choose a date to view events and holidays for your school.'},
@@ -27,7 +27,7 @@ function routeFor(topic,role){role=normalize(role);const lead=['principal','mana
  if(topic==='attendance')return role==='student'?'student-attendance':role==='teacher'?'attendance':lead?'manager':null;
  if(topic==='students')return role==='teacher'?'teacher-classroom':lead?'student-directory':null;
  if(topic==='staff')return lead?'staff-management':null;
- if(topic==='notes')return role==='student'?'student-learning':role==='teacher'?'today-note':null;
+ if(topic==='notes')return role==='student'?'overview':role==='teacher'?'today-note':null;
  if(topic==='tests')return role==='student'?'student-homework':role==='teacher'?'teacher-resources':null;
  if(topic==='analytics')return ['student','teacher'].includes(role)||lead?'live-analytics':null;
  if(topic==='notices')return role==='teacher'?'notifications':['student','parent'].includes(role)||lead?'notices':null;

@@ -18,7 +18,7 @@ function setup(role='teacher'){
  return{open:context.openView,calls,views,get active(){return active},window};
 }
 test('every teacher sidebar destination selects a real view and invokes its current renderer',()=>{
- for(const [id,expected] of [['overview','overview'],['attendance','attendance'],['today-note','teacher:today-note'],['schedules','timetable'],['teacher-classroom','teacher:teacher-classroom'],['teacher-resources',null],['weekly-plan','teacher:weekly-plan'],['notifications','messages'],['school-calendar','calendar'],['settings','settings'],['live-analytics','analytics'],['help-support','help']]){
+ for(const [id,expected] of [['overview','overview'],['attendance','attendance'],['today-note','teacher:today-note'],['schedules','timetable'],['teacher-classroom','teacher:teacher-classroom'],['paper-generator','teacher:paper-generator'],['weekly-plan','teacher:weekly-plan'],['notifications','messages'],['school-calendar','calendar'],['settings','settings'],['live-analytics','analytics'],['help-support','help']]){
   const x=setup();x.open(id);assert.equal(x.active,'view-'+id,id);if(expected)assert(x.calls.includes(expected),id+' -> '+expected);assert(!x.calls.includes('legacy-academic')||['overview','settings'].includes(id),id+' fell into legacy data flow');
  }
 });
@@ -27,4 +27,9 @@ test('school notification, notice and meeting links all use membership-scoped me
 });
 test('disabled and missing destinations leave the current page intact',()=>{
  const x=setup();x.window.NOOR_PLATFORM_ACCESS.allowed=()=>false;x.open('attendance');assert.equal(x.active,'view-overview');x.window.NOOR_PLATFORM_ACCESS.allowed=()=>true;x.open('missing-route');assert.equal(x.active,'view-overview');assert(x.calls.some(c=>c.startsWith('toast:')));
+});
+
+test('retired chat and notes links return to the dashboard',()=>{
+ for(const id of ['student-questions','student-learning','teaching']){const x=setup('student');x.open(id);assert.equal(x.active,'view-overview');}
+ const teacher=setup();teacher.open('teacher-resources');assert.equal(teacher.active,'view-paper-generator');
 });

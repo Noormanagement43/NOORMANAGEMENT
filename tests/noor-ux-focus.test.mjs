@@ -26,8 +26,8 @@ test('teacher first viewport places timetable and active quick actions after the
   const section=code.slice(code.indexOf('nt-3d-quick-grid nt-refined-actions'),code.indexOf('nt-jinni-card'));
   assert.equal((section.match(/class="nt-3d-quick-btn"/g)||[]).length,3);
   assert.doesNotMatch(section.slice(0,section.indexOf('Notices & Messages')),/Take Attendance/);
-  assert.match(section,/Assignments &amp; Smart Notes/);
-  assert.match(section,/Smart Notes/);
+  assert.match(section,/Assignments/);
+  assert.doesNotMatch(section,/Smart Notes/);
   assert.match(section,/Weekly Planner/);
   assert.match(section,/Today Notes/);
   assert.match(code,/dash\?\.querySelector\('\.noor-current-card'\)\|\|classSummary\|\|profileNode/);

@@ -2,7 +2,7 @@
 (()=>{'use strict';
 const a=()=>window.NOOR_AI_APP||{},e=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const d=()=>a().db,me=()=>a().user,school=()=>a().schoolId,ready=()=>a().profile?.role==='teacher'&&a().profile?.status==='active'&&d()&&me()&&school();
-let ctx=[],classes=[],sections=[],subjects=[],assignmentRows=[],questionRows=[],selectedContext='',busy=false;
+let ctx=[],classes=[],sections=[],subjects=[],assignmentRows=[],selectedContext='',busy=false;
 const root=()=>document.getElementById('view-teacher-classroom');
 const find=x=>root()?.querySelector(x);
 const toast=(msg,kind='success')=>a().toast?.(msg,kind);
@@ -40,10 +40,10 @@ function layout(){
  '<div class="sp-grid equal">'+panel('Class Event or Deadline','Appears in student school calendar','<form id="tcEventForm" class="sp-form">'+
  '<label>Title<input name="title" maxlength="180" required></label><label>Description<textarea name="body" maxlength="6000"></textarea></label>'+
  '<label>Date and time<input type="datetime-local" name="date" required></label><button class="sp-action" type="submit"'+(!ctx.length?' disabled':'')+'>Add Calendar Event</button></form>')+
- panel('Student Study Questions','Answer questions from assigned classes','<div id="tcQuestions">'+blank('Loading student questions…')+'</div>')+'</div>'+
+ '</div>'+
  panel('Submissions & Grading','Read student responses, review attachment files, and record teacher-approved marks','<div id="tcAssignments">'+blank('Loading teacher-assigned work…')+'</div>')+'</div>';
  find('#tcRefresh').onclick=()=>open();
- find('#tcContext')?.addEventListener('change',ev=>{selectedContext=ev.target.value;loadInbox();loadQuestions();});
+ find('#tcContext')?.addEventListener('change',ev=>{selectedContext=ev.target.value;loadInbox();});
  find('#tcHomeworkForm').onsubmit=saveHomework;
  find('#tcNoticeForm').onsubmit=saveNotice;
  find('#tcEventForm').onsubmit=saveEvent;
@@ -83,21 +83,6 @@ async function saveEvent(ev){
     title:v('title'),description:v('body'),starts_at:dt.toISOString(),event_type:'academic',target_roles:['student']});
   if(r.error)throw r.error;toast('Student calendar event saved.');f.reset();
  }catch(x){toast('Could not save calendar event: '+x.message,'error')}finally{b.disabled=false}
-}
-async function loadQuestions(){
- const target=find('#tcQuestions');if(!target||!ready())return;
- if(!ctx.length){target.innerHTML=blank('No assigned classroom.');return;}
- let q=d().from('noor_student_questions').select('id,student_id,question,reply,created_at,school_id,class_id,section_id').eq('school_id',school()).order('created_at',{ascending:false}).limit(60);
- const r=await q;if(r.error){target.textContent=r.error.message;return}
- const c=current();questionRows=(r.data||[]).filter(x=>x.class_id===c?.class_id&&(!c.section_id||x.section_id===c.section_id));
- target.innerHTML=questionRows.length?questionRows.map(x=>'<section class="sp-item"><p><strong>Student question</strong> · '+e(when(x.created_at))+'</p><p>'+e(x.question)+'</p>'+
- '<form class="sp-form" data-tc-reply="'+e(x.id)+'"><label>Teacher response<textarea maxlength="5000" required>'+e(x.reply||'')+'</textarea></label><button class="sp-action secondary" type="submit">Save Reply</button></form></section>').join(''):blank('No student questions for this classroom yet.');
- target.querySelectorAll('form[data-tc-reply]').forEach(form=>form.onsubmit=async ev=>{
-  ev.preventDefault();const q=questionRows.find(x=>x.id===form.dataset.tcReply);if(!q)return;const text=form.querySelector('textarea').value.trim();if(!text)return;
-  const button=form.querySelector('button');button.disabled=true;
-  try{const r=await d().from('noor_student_questions').update({reply:text,replied_by:me().id,replied_at:new Date().toISOString()}).eq('id',q.id).eq('school_id',school());if(r.error)throw r.error;toast('Student question answered.');await loadQuestions();}
-  catch(e){toast(e.message,'error')}finally{button.disabled=false}
- });
 }
 async function loadInbox(){
  const target=find('#tcAssignments');if(!target||!ready())return;
@@ -148,8 +133,8 @@ async function open(id){
  if(id!=='teacher-classroom'||!ready())return;
  if(busy)return;busy=true;
  let view=root();if(!view){view=document.createElement('section');view.className='view';view.id='view-teacher-classroom';document.querySelector('#workspace .content')?.append(view);}
- view.innerHTML='<div class="sp-root">'+blank('Loading assigned classes and messages…')+'</div>';
- try{await prepare();layout();await Promise.all([loadQuestions(),loadInbox()]);}
+ view.innerHTML='<div class="sp-root">'+blank('Loading assigned classes…')+'</div>';
+ try{await prepare();layout();await loadInbox();}
  catch(e){view.innerHTML='<div class="sp-root">'+blank('Teacher classroom could not load: '+e.message)+'</div>';}
  finally{busy=false}
 }

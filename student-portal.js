@@ -13,7 +13,7 @@ const btn=(title,target)=>'<button type="button" class="sp-action secondary" dat
 const box=(title,description,content,action='')=>'<section class="sp-card"><div class="sp-card-head"><div><h2>'+E(title)+'</h2><p class="sp-muted">'+E(description||'')+'</p></div>'+action+'</div>'+content+'</section>';
 const item=(title,small,extra='')=>'<div class="sp-item sp-row sp-between"><div><div class="sp-item-title">'+E(title)+'</div><div class="sp-muted">'+E(small)+'</div></div>'+extra+'</div>';
 const status=(el,msg,err=false)=>{const x=document.querySelector(el);if(x){x.className='sp-status'+(err?' error':'');x.textContent=msg;x.hidden=false;}};
-let periodClockDay='',data={},errors=[],calMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),mode='month',dateFocus=isoDay(new Date()),period='90',focusSubject='all',noteQuery='',noteTab='notes',loading=false,activeStudent='',channel=null;
+let periodClockDay='',data={},errors=[],calMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),mode='month',dateFocus=isoDay(new Date()),period='90',focusSubject='all',loading=false,activeStudent='',channel=null;
 const mine=()=>p()?.role==='student'&&sid()&&u()&&db();
 function view(id){let v=document.getElementById('view-'+id);if(!v){v=document.createElement('section');v.className='view';v.id='view-'+id;document.querySelector('#workspace .content')?.append(v)}return v}
 function renderShell(id,title,subtitle,content){view(id).innerHTML='<div class="sp-root"><header class="sp-head"><div><span class="sp-kicker">'+E(app().school?.name||'My school')+' · MY LEARNING CENTRE</span><h1>'+E(title)+'</h1><p class="sp-muted">'+E(subtitle||'')+'</p></div><button type="button" class="sp-action secondary" data-sp-refresh>↻ Refresh</button></header>'+content+'</div>'}
@@ -56,7 +56,6 @@ async function saveCanonicalForm(f,v){
  return 'Student profile saved.';
  }
  if(f.hasAttribute('data-sp-submit')){const a=data.assignments.find(x=>x.id===f.dataset.spSubmit);if(!a)throw Error('Assignment no longer available.');if(f.elements.attachment?.files?.length)throw Error('Submit your written answer here. Attachment upload is not available yet.');if(!v('answer'))throw Error('Write your answer first.');const r=await db().from('noor_assignment_submissions').upsert({institution_id:school,student_membership_id:p().membership_id,learning_item_id:a.id,answer:v('answer'),submitted_at:new Date().toISOString()},{onConflict:'learning_item_id,student_membership_id'}).select('id').single();if(r.error)throw r.error;return 'Assignment submitted.';}
- if(f.id==='spQuestionForm'){const group=p().section_id||p().class_id;if(!group)throw Error('Your class has not been linked yet.');const r=await db().from('noor_class_questions').insert({institution_id:school,academic_group_id:group,student_membership_id:p().membership_id,question:v('question')}).select('id').single();if(r.error)throw r.error;return 'Question sent to your class teacher.';}
  const plan=f.id==='spGoalForm';if(!v(plan?'goal':'title'))throw Error('Enter a title.');if(!plan&&v('url')&&!/^https:\/\//i.test(v('url')))throw Error('Evidence link must use HTTPS.');
  const r=await db().from('noor_student_personal_items').insert({institution_id:school,student_id:uid,kind:plan?'plan':'achievement',title:v(plan?'goal':'title'),planned_for:plan?v('date'):null,description:plan?'':v('description'),evidence_url:plan?null:v('url')||null}).select('id').single();if(r.error)throw r.error;return plan?'Study goal saved.':'Achievement saved.';
 }
@@ -101,7 +100,7 @@ async function canonicalJobs(school,me){
  for(const key of ['admission_number','father_name','mother_name'])me[key]=details.data?.[key]||'';
  me.reportDetailsError=details.error?.message||'';
  const session=await db().rpc('noor_class_update_status',{p_institution:school});if(session.error)throw session.error;const startYear=session.data.start_year,sessionStart=startYear+'-06-01',sessionEnd=(startYear+1)+'-06-01';
- const learning=db().from('noor_learning_items').select('*').eq('institution_id',school).eq('status','published').in('academic_group_id',[me.class_id,me.section_id].filter(Boolean)).order('created_at',{ascending:false}).limit(250);
+ const learning=db().from('noor_learning_items').select('*').eq('institution_id',school).eq('status','published').in('academic_group_id',[me.class_id,me.section_id].filter(Boolean)).or('kind.eq.assignment,homework_date.not.is.null').order('created_at',{ascending:false}).limit(250);
  const lr=await learning;if(lr.error)throw lr.error;
  const items=(lr.data||[]).filter(x=>[me.class_id,me.section_id].includes(x.academic_group_id)),subjects=[...new Set(items.map(x=>x.subject_name).filter(Boolean))].map(name=>({id:name,name}));
  const results=await db().from('noor_assessment_results').select('*').eq('institution_id',school).eq('student_membership_id',me.membership_id).gte('assessed_on',sessionStart).lt('assessed_on',sessionEnd).order('assessed_on').limit(400);if(results.error)throw results.error;for(const x of results.data||[])if(!subjects.some(s=>s.name===x.subject_name))subjects.push({id:x.subject_name,name:x.subject_name});
@@ -110,7 +109,6 @@ async function canonicalJobs(school,me){
  return {
  classes:ok(groups.filter(x=>x.group_type==='class')),sections:ok(groups.filter(x=>x.group_type==='section'&&x.parent_group_id===me.class_id)),
  periods:studentPeriods(school),subjects:ok(subjects),
- notes:ok(items.filter(x=>x.kind!=='assignment').map(x=>({...x,content:x.body,subject_id:x.subject_name,updated_at:x.updated_at||x.created_at}))),
  assignments:ok(items.filter(x=>x.kind==='assignment').map(x=>({...x,instructions:x.body,subject_id:x.subject_name,assignment_type:'Class assignment'}))),
  submissions:map(db().from('noor_assignment_submissions').select('*').eq('institution_id',school).eq('student_membership_id',me.membership_id),rows=>rows.map(x=>({...x,assignment_id:x.learning_item_id,answer_text:x.answer,status:'submitted'}))),
  assessments:ok((results.data||[]).map(x=>({id:x.id,title:x.assessment_title,assessment_date:x.assessed_on,max_marks:x.max_marks,subject_id:x.subject_name,status:'marked',assessment_type:x.assessment_kind||'test'}))),
@@ -118,7 +116,7 @@ async function canonicalJobs(school,me){
  attendance:db().from('attendance_records').select('id,session_id,status:attendance_status,marked_at,class_sessions!inner(starts_at)').eq('institution_id',school).eq('student_membership_id',me.membership_id).gte('class_sessions.starts_at',sessionStart+'T00:00:00+05:30').lt('class_sessions.starts_at',sessionEnd+'T00:00:00+05:30').order('marked_at',{ascending:false}).limit(420),
  events:map(eventQuery(),rows=>rows.filter(x=>x.kind!=='notice').map(x=>({...x,event_type:x.kind}))),
  notices:map(eventQuery(),rows=>rows.filter(x=>['notice','meeting'].includes(x.kind)).map(x=>({...x,body:x.description}))),
- homework:window.NOOR_CLASSROOM_CONNECT.signedHomework(items).then(ok),notifications:ok([]),questions:db().from('noor_class_questions').select('id,question,reply,replied_at,created_at').eq('institution_id',school).eq('student_membership_id',me.membership_id).order('created_at',{ascending:false}).limit(80),
+ homework:window.NOOR_CLASSROOM_CONNECT.signedHomework(items).then(ok),notifications:ok([]),
  plans:map(personal(),rows=>rows.filter(x=>x.kind==='plan')),portfolio:map(personal(),rows=>rows.filter(x=>x.kind==='achievement'))
  };
 }
@@ -129,7 +127,6 @@ async function readAll(){
   sections:db().from('sections').select('id,name,class_id').eq('class_id',me.class_id||'00000000-0000-0000-0000-000000000000'),
   periods:window.NOOR_SHARED_TIMETABLE?.current()?window.NOOR_SHARED_TIMETABLE.load():db().from('noor_teacher_periods').select('id,school_id,class_id,weekday,period_number,start_time,end_time,subject_name,class_label,block_type,section_id,approval_status').eq('school_id',school).eq('class_id',me.class_id||'00000000-0000-0000-0000-000000000000').eq('approval_status','approved').order('weekday').order('start_time'),
   subjects:db().from('subjects').select('id,name,class_id').eq('school_id',school),
-  notes:db().from('smart_notes').select('id,title,content,subject_id,updated_at,teacher_id').eq('school_id',school).eq('class_id',me.class_id||'00000000-0000-0000-0000-000000000000').eq('status','published').eq('published_to_students',true).order('updated_at',{ascending:false}).limit(150),
   notices:db().from('school_notices').select('id,title,body,starts_at,ends_at,created_at').eq('school_id',school).eq('is_active',true).contains('target_roles',['student']).order('starts_at',{ascending:false}).limit(100),
   events:db().from('calendar_events').select('id,title,description,event_type,starts_at,ends_at,location').eq('school_id',school).gte('starts_at',new Date(Date.now()-90*86400000).toISOString()).order('starts_at').limit(500),
   assessments:db().from('school_assessments').select('id,title,assessment_date,max_marks,subject_id,assessment_type,status,section_id').eq('school_id',school).eq('class_id',me.class_id||'00000000-0000-0000-0000-000000000000').in('status',['planned','conducted','marked']).order('assessment_date',{ascending:false}).limit(250),
@@ -138,7 +135,6 @@ async function readAll(){
   assignments:db().from('noor_student_assignments').select('id,title,instructions,paper_text,assignment_type,max_marks,due_at,published_at,subject_id,section_id').eq('school_id',school).eq('class_id',me.class_id||'00000000-0000-0000-0000-000000000000').eq('is_active',true).lte('published_at',new Date().toISOString()).order('published_at',{ascending:false}).limit(250),
   submissions:db().from('noor_student_submissions').select('id,assignment_id,answer_text,file_path,status,marks_obtained,teacher_feedback,reviewed_at,submitted_at').eq('school_id',school).eq('student_id',id).order('submitted_at',{ascending:false}).limit(250),
   plans:db().from('noor_student_study_plans').select('id,title,planned_for,is_done').eq('school_id',school).eq('student_id',id).order('planned_for').limit(250),
-  questions:db().from('noor_student_questions').select('id,question,reply,replied_at,created_at').eq('school_id',school).eq('student_id',id).order('created_at',{ascending:false}).limit(80),
   portfolio:db().from('noor_student_portfolio').select('id,title,description,evidence_url,created_at').eq('school_id',school).eq('student_id',id).order('created_at',{ascending:false}).limit(100),
   notifications:db().from('notification_events').select('id,event_type,subject,status,created_at').eq('school_id',school).eq('recipient_profile_id',id).order('created_at',{ascending:false}).limit(100)
  };
@@ -216,7 +212,7 @@ function overview(){
  const attendanceCard=box('Today’s Attendance','Recorded school sessions · '+E(new Date().toLocaleDateString('en-IN',{month:'short',year:'numeric'})),attendanceHTML,btn('Details','student-attendance'));
  const performanceCard=box('Subject-Wise Performance','Actual teacher-marked results',barsMarkup(markList),btn('This term','student-progress'));
  const actionsCard=box('Quick Actions','Your classroom tools','<div class="sp-ref-action-grid">'+[
-  refAction(window.NOOR_UI_POLISH?.icon('calendar')||'▦','View Timetable','student-schedule','blue'),refAction(window.NOOR_UI_POLISH?.icon('notes')||'▤','Smart Notes','student-learning','mint'),
+  refAction(window.NOOR_UI_POLISH?.icon('calendar')||'▦','View Timetable','student-schedule','blue'),
   refAction(window.NOOR_UI_POLISH?.icon('upload')||'↑','Submit Assignment','student-homework','rose'),refAction(window.NOOR_UI_POLISH?.icon('assignments')||'☑','Study Planner','student-planner','peach'),
   refAction(window.NOOR_UI_POLISH?.icon('progress')||'▥','View Results','student-progress','sky'),refAction(window.NOOR_UI_POLISH?.icon('assignments')||'☑','Weekly Test','student-homework','violet')
  ].join('')+'</div>');
@@ -236,7 +232,7 @@ function overview(){
  '<div id="spCurrentPeriods">'+window.NOOR_DASHBOARD_EXPERIENCE.readerFocus(todays)+'</div>'+'<section class="noor-current-card sp-today-focus"><div><span class="noor-section-label">Today’s focus</span><h2>'+(due.length?E(due.length+' pending assignment'+(due.length===1?'':'s')):'Your classroom, ready for today')+'</h2><p>'+E(due[0]?.title||'Open your class notes, assignments and published tests.')+'</p></div><div class="noor-current-actions"><button type="button" class="noor-primary-action" data-sp-nav="student-homework">Tests &amp; Assignments</button><button type="button" class="noor-secondary-action" data-sp-nav="student-learning">Smart Notes</button></div></section>'+window.NOOR_CLASSROOM_CONNECT.homeworkCard(data.homework||[])+alertErrors()+
  '<div class="sp-ref-grid sp-ref-grid-top">'+attendanceCard+performanceCard+actionsCard+'</div>'+
  '<div class="sp-ref-grid sp-ref-grid-middle">'+scheduleCard+'<div class="sp-ref-stack">'+box('Upcoming Assignments','School-published homework',dueHTML,btn('View all','student-homework'))+box('Recent Test Results','Graded assessments only',resultsHTML,btn('View all','student-progress'))+'</div></div>'+
- '<div class="sp-ref-grid sp-ref-grid-bottom">'+box('My Learning Hub','Your class learning tools','<div class="sp-ref-learning-grid">'+refAction(window.NOOR_UI_POLISH?.icon('book')||'▤','Smart Notes','student-learning','rose')+refAction(window.NOOR_UI_POLISH?.icon('assignments')||'☑','Assignments','student-homework','mint')+refAction(window.NOOR_UI_POLISH?.icon('calendar')||'▦','Study Planner','student-planner','peach')+'<button type="button" class="sp-ref-action violet" data-sp-ai><span class="sp-ref-action-icon" aria-hidden="true">'+(window.NOOR_UI_POLISH?.icon('sparkles')||'✧')+'</span><strong>AI Doubt Solver</strong></button></div>')+box('School Calendar','Academic events and due dates',myCalendar,btn('View all','school-calendar'))+box('Notices & Meetings','Official school updates',noticeHTML,btn('View all','notices'))+'</div>'+
+ '<div class="sp-ref-grid sp-ref-grid-bottom">'+box('My Learning Hub','Your class learning tools','<div class="sp-ref-learning-grid">'+refAction(window.NOOR_UI_POLISH?.icon('assignments')||'☑','Assignments','student-homework','mint')+refAction(window.NOOR_UI_POLISH?.icon('calendar')||'▦','Study Planner','student-planner','peach')+'<button type="button" class="sp-ref-action violet" data-sp-ai><span class="sp-ref-action-icon" aria-hidden="true">'+(window.NOOR_UI_POLISH?.icon('sparkles')||'✧')+'</span><strong>AI Doubt Solver</strong></button></div>')+box('School Calendar','Academic events and due dates',myCalendar,btn('View all','school-calendar'))+box('Notices & Meetings','Official school updates',noticeHTML,btn('View all','notices'))+'</div>'+
  '<div class="sp-ref-status">◆ Your school workspace</div></div>';
  document.body.classList.add('noor-student-mode');
 window.NOOR_LIVE_ANALYTICS?.decorate();
@@ -322,12 +318,6 @@ function calendar(){
  const selected=dayEvents(dateFocus);
  renderShell('student-calendar','Smart School Calendar','Monthly, weekly and daily class-related events. School-added holidays are shown when published.',box('Academic Calendar','Exams, school holidays, homework and events',tabs+content+'<div class="sp-row" style="margin-top:14px"><button class="sp-action secondary" type="button" data-sp-nav="school-calendar">Indian festival & holiday reference →</button></div>')+box('Selected date: '+date(dateFocus),'Events and assignment deadlines',selected.length?'<div class="sp-list">'+selected.map(x=>item(x.text,x.type)).join('')+'</div>':empty('No events on this date.')));
 }
-function learning(){
- const list=(data.notes||[]).filter(x=>(focusSubject==='all'||x.subject_id===focusSubject)&&(!noteQuery||[x.title,subject(x.subject_id)].join(' ').toLowerCase().includes(noteQuery.toLowerCase())));
- const filters='<div class="sp-form two"><label>Search published notes<input id="spNoteSearch" value="'+E(noteQuery)+'" placeholder="Find chapter or subject"></label><label>Subject<select id="spLearningSubject"><option value="all">All subjects</option>'+(data.subjects||[]).map(x=>'<option value="'+E(x.id)+'"'+(focusSubject===x.id?' selected':'')+'>'+E(x.name)+'</option>').join('')+'</select></label></div>';
- const content=list.length?list.map(x=>'<details class="sp-item"><summary><b>'+E(x.title)+'</b> · <span class="sp-muted">'+E(subject(x.subject_id))+' · '+E(date(x.updated_at))+'</span></summary><div style="white-space:pre-wrap;margin-top:12px">'+E(typeof x.content==='string'?x.content:(x.content?.notes_text||x.content?.summary||JSON.stringify(x.content||{})))+'</div>'+(x.attachment_path?'<button class="sp-action" type="button" data-np-photo="'+E(x.attachment_path)+'">Open notes photo</button>':'')+'</details>').join(''):empty('Your teacher has not published class notes for this subject yet.');
- renderShell('student-learning','Class Notes','Only notes published by teachers to your class. Browse subject-wise.',box('Teacher-Published Notes','Read-only classroom learning materials',filters+'<div class="sp-list">'+content+'</div>'));
-}
 async function uploadAnswer(file,assignment){if(!file)return null;const allowed=['application/pdf','image/jpeg','image/png','image/webp'];if(!allowed.includes(file.type))throw Error('Only PDF, JPG, PNG or WebP files are allowed.');if(file.size>10*1024*1024)throw Error('File exceeds the 10 MB limit.');
  const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type];
  const path=[sid(),u().id,assignment.id,crypto.randomUUID()+'.'+ext].join('/');
@@ -348,12 +338,6 @@ function planner(){
  const rows=list.map(x=>item(x.title,date(x.planned_for)+' · '+(x.is_done?'Completed':'To do'),'<div class="sp-row"><button type="button" class="sp-action secondary" data-sp-goal="'+E(x.id)+'">'+(x.is_done?'↺ Reopen':'✓ Complete')+'</button><button type="button" class="sp-action ghost" data-sp-delete-goal="'+E(x.id)+'">Remove</button></div>')).join('')||empty('No study goals yet.');
  renderShell('student-planner','My Smart Study Planner','Create and complete your personal revision goals.',box('Add a Study Goal','Your own private schedule',form)+box('My Goals','Saved to your account','<div class="sp-list">'+rows+'</div>'));
 }
-function questions(){if(window.NOOR_CLASSROOM_CONNECT)return window.NOOR_CLASSROOM_CONNECT.studentQuestions(view('student-questions'));
-
- const form='<form id="spQuestionForm" class="sp-form"><label>Ask a study question<textarea name="question" required minlength="5" maxlength="2000" placeholder="Which part of today’s lesson should I revise?"></textarea></label><button class="sp-action">Send to assigned teachers</button></form><div id="spQuestionMsg" hidden></div>';
- const rows=(data.questions||[]).map(x=>'<div class="sp-item"><b>'+E(x.question)+'</b><p class="sp-muted">'+E(dayTime(x.created_at))+'</p><div class="sp-status'+(x.reply?'':' error')+'">'+(x.reply?'Teacher reply: '+E(x.reply):'Waiting for an assigned teacher reply')+'</div></div>').join('')||empty('No study questions sent yet.');
- renderShell('student-questions','Ask My Teacher','Private classroom questions that authorised assigned teachers can answer.',box('New Question','Connect with your class teachers',form)+box('My Questions','Teacher responses saved to NOOR','<div class="sp-list">'+rows+'</div>'));
-}
 function portfolio(){
  const form='<form id="spPortfolioForm" class="sp-form"><label>Project or achievement name<input name="title" maxlength="180" required></label><label>About this work<textarea name="description" maxlength="3000"></textarea></label><label>Optional evidence URL (HTTPS)<input name="url" type="url" placeholder="https://..."></label><button class="sp-action">Add to portfolio</button></form><div id="spPortfolioMsg" hidden></div>';
  const rows=(data.portfolio||[]).map(x=>item(x.title,(x.description||'')+' · '+date(x.created_at),'<div class="sp-row">'+(x.evidence_url&&/^https:\/\//.test(x.evidence_url)?'<a class="sp-link" target="_blank" rel="noopener noreferrer" href="'+E(x.evidence_url)+'">View evidence</a>':'')+'<button class="sp-action ghost" data-sp-delete-portfolio="'+E(x.id)+'">Remove</button></div>')).join('')||empty('Your learning portfolio is empty.');
@@ -369,7 +353,7 @@ async function profile(){
  renderShell('profile','Profile Details','Your profile, school and class details.','<div class="sp-intro"><div><span class="sp-kicker">STUDENT IDENTITY</span><h1>'+E(q.full_name)+'</h1><p class="sp-muted">'+E(classText())+' · '+E(sectionText())+'</p>'+badge('Roll '+(q.roll_number||'Unassigned'))+'</div><div class="sp-avatar">'+avatar+'</div></div><div class="sp-grid">'+box('Edit My Profile','Your name, roll number and parent contact details',studentProfileForm(q))+box('School Details','Class and section are linked to your school',details)+'</div>');
 }
 async function run(id){
- if(!mine())return;const routes={'student-learning':learning,'student-calendar':calendar,'student-progress':progress,'student-attendance':attendance,'student-homework':homework,'student-planner':planner,'student-questions':questions,'student-portfolio':portfolio,'student-schedule':schedule,'profile':profile,'notices':studentNotices,'notifications':studentNotifications};if(routes[id])await routes[id]();
+ if(!mine())return;const routes={'student-calendar':calendar,'student-progress':progress,'student-attendance':attendance,'student-homework':homework,'student-planner':planner,'student-portfolio':portfolio,'student-schedule':schedule,'profile':profile,'notices':studentNotices,'notifications':studentNotifications};if(routes[id])await routes[id]();
 }
 
 function connectLive(){
@@ -377,7 +361,7 @@ function connectLive(){
  const current=u().id+':'+sid();if(channel&&activeStudent===current)return;
  if(channel){db().removeChannel(channel);channel=null;}
  activeStudent=current;
- const tables=window.NOOR_ACCOUNT_CONTEXT?.enabled()?['noor_learning_items','noor_assignment_submissions','noor_assessment_results','noor_calendar_events','noor_student_personal_items','attendance_records','teacher_timetable_periods','noor_daily_period_lessons','academic_group_memberships','noor_class_questions']:['noor_student_assignments','noor_student_submissions','school_notices','calendar_events','smart_notes','assessment_results','attendance_records'];
+ const tables=window.NOOR_ACCOUNT_CONTEXT?.enabled()?['noor_learning_items','noor_assignment_submissions','noor_assessment_results','noor_calendar_events','noor_student_personal_items','attendance_records','teacher_timetable_periods','noor_daily_period_lessons','academic_group_memberships']:['noor_student_assignments','noor_student_submissions','school_notices','calendar_events','smart_notes','assessment_results','attendance_records'];
  const c=db().channel('noor-student-live-'+u().id);
  tables.forEach(table=>c.on('postgres_changes',{event:'*',schema:'public',table,filter:(window.NOOR_ACCOUNT_CONTEXT?.enabled()?'institution_id':'school_id')+'=eq.'+sid()},()=>{
    if(document.visibilityState==='visible')refresh(true);
@@ -414,21 +398,19 @@ document.addEventListener('click',async ev=>{
  if(!mine())return;const t=ev.target.closest('[data-sp-ai],[data-sp-nav],[data-sp-month],[data-sp-cal-mode],[data-sp-day],[data-sp-note-tab],[data-sp-goal],[data-sp-delete-goal],[data-sp-delete-portfolio],[data-sp-refresh],[data-nc-homework]');if(!t)return;
  try{
  if(t.hasAttribute('data-nc-homework')){const item=(data.homework||[]).find(x=>x.id===t.dataset.ncHomework);if(item)window.NOOR_CLASSROOM_CONNECT.showHomework(item);return;}
- if(t.hasAttribute('data-sp-nav')){if(t.dataset.spNav==='student-learning'&&/Practice/.test(t.textContent))noteTab='papers';return app().openView(t.dataset.spNav);}
+ if(t.hasAttribute('data-sp-nav')){return app().openView(t.dataset.spNav);}
  if(t.hasAttribute('data-sp-refresh'))return await refresh();
  if(t.hasAttribute('data-sp-month')){calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()+Number(t.dataset.spMonth),1);const id=document.querySelector('.view.active')?.id;return id==='view-student-attendance'?attendance():calendar();}
  if(t.hasAttribute('data-sp-cal-mode')){mode=t.dataset.spCalMode;return calendar();}
  if(t.hasAttribute('data-sp-day')){dateFocus=t.dataset.spDay;mode='day';if(document.querySelector('.view.active')?.id!=='view-student-calendar')return app().openView('student-calendar');return calendar();}
- if(t.hasAttribute('data-sp-note-tab')){noteTab=t.dataset.spNoteTab;return learning();}
  if(t.hasAttribute('data-sp-goal')){const v=data.plans.find(x=>x.id===t.dataset.spGoal);if(!v)return;const r=await db().from(window.NOOR_ACCOUNT_CONTEXT?.enabled()?'noor_student_personal_items':'noor_student_study_plans').update({is_done:!v.is_done}).eq('id',v.id).eq('student_id',u().id);if(r.error)throw r.error;await refresh();return;}
  if(t.hasAttribute('data-sp-delete-goal')){if(!confirm('Remove this study goal?'))return;const r=await db().from(window.NOOR_ACCOUNT_CONTEXT?.enabled()?'noor_student_personal_items':'noor_student_study_plans').delete().eq('id',t.dataset.spDeleteGoal).eq('student_id',u().id);if(r.error)throw r.error;return await refresh();}
  if(t.hasAttribute('data-sp-delete-portfolio')){if(!confirm('Remove this portfolio entry?'))return;const r=await db().from(window.NOOR_ACCOUNT_CONTEXT?.enabled()?'noor_student_personal_items':'noor_student_portfolio').delete().eq('id',t.dataset.spDeletePortfolio).eq('student_id',u().id);if(r.error)throw r.error;return await refresh();}
  }catch(e){app().toast?.(e.message||String(e),'error')}
 });
-document.addEventListener('change',e=>{if(!mine())return;const t=e.target;if(t.id==='spPeriod'){period=t.value;progress();}if(t.id==='spSubject'){focusSubject=t.value;progress();}if(t.id==='spLearningSubject'){focusSubject=t.value;learning();}if(t.id==='spFocusDate'){dateFocus=t.value;calendar();}});
-document.addEventListener('input',e=>{if(mine()&&e.target.id==='spNoteSearch')noteQuery=e.target.value;});
+document.addEventListener('change',e=>{if(!mine())return;const t=e.target;if(t.id==='spPeriod'){period=t.value;progress();}if(t.id==='spSubject'){focusSubject=t.value;progress();}if(t.id==='spFocusDate'){dateFocus=t.value;calendar();}});
 document.addEventListener('submit',async e=>{
- if(!mine())return;const f=e.target;if(!(f.matches('[data-sp-submit]')||['spGoalForm','spQuestionForm','spPortfolioForm','spProfileForm'].includes(f.id)))return;
+ if(!mine())return;const f=e.target;if(!(f.matches('[data-sp-submit]')||['spGoalForm','spPortfolioForm','spProfileForm'].includes(f.id)))return;
  e.preventDefault();const button=f.querySelector('[type=submit]');if(button)button.disabled=true;
  try{
  const v=k=>String(f.elements[k]?.value||'').trim();let output='';
@@ -448,8 +430,6 @@ document.addEventListener('submit',async e=>{
  }else if(f.id==='spGoalForm'){
   if(v('goal').length<2||!v('date'))throw Error('Enter goal and date.');
   const r=await db().from('noor_student_study_plans').insert({school_id:sid(),student_id:u().id,title:v('goal'),planned_for:v('date')});if(r.error)throw r.error;output='Study goal saved.';
- }else if(f.id==='spQuestionForm'){
-  const r=await db().from('noor_student_questions').insert({school_id:sid(),student_id:u().id,class_id:p().class_id,section_id:p().section_id||null,question:v('question')});if(r.error)throw r.error;output='Your question has been sent to authorised class teachers.';
  }else if(f.id==='spPortfolioForm'){
   if(v('url')&&!/^https:\/\//i.test(v('url')))throw Error('Evidence link must use https.');
   const r=await db().from('noor_student_portfolio').insert({school_id:sid(),student_id:u().id,title:v('title'),description:v('description'),evidence_url:v('url')||null});if(r.error)throw r.error;output='Portfolio item saved.';

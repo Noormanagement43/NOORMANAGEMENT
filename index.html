@@ -59,7 +59,7 @@ html[data-noor-font="manrope"] body,html[data-noor-font="manrope"] button,html[d
 .mobileback{display:none;align-items:center;gap:5px;border:1px solid var(--rose-line);background:#fffaf7;color:var(--berry);border-radius:11px;padding:9px 11px;font:700 11px Manrope,system-ui,sans-serif;white-space:nowrap}.mobileback:active{transform:scale(.98)}@media(max-width:760px){.mobileback{display:inline-flex}.topbar>.row{gap:8px;min-width:0}.topbar .crumb{font-size:8px}.topbar .small-note{font-size:8px}.user-mini>div:not(.avatar){display:none}.user-mini .avatar{width:31px;height:31px}.user-mini .btn{padding:8px 9px!important;font-size:10px}}
 .noor-profile-avatar,.avatar[style*="148px"],.nt-photo,.sp-avatar,.pd-photo{width:140px!important;height:185px!important;aspect-ratio:auto!important;border-radius:20px!important;overflow:hidden!important;flex-shrink:0;box-shadow:0 12px 28px rgba(48,19,37,.16);border:4px solid #fff!important;position:relative!important;background:#f8edf3}.noor-profile-avatar img,.avatar[style*="148px"] img,.nt-photo img,.sp-avatar img,.pd-photo img{width:100%!important;height:100%!important;object-fit:cover!important;object-position:center top!important;display:block!important;border-radius:16px!important}@media(max-width:520px){.noor-profile-avatar,.avatar[style*="148px"],.nt-photo,.sp-avatar,.pd-photo{width:115px!important;height:150px!important}.person .avatar{width:56px;height:64px}} </style>
 <link rel="stylesheet" href="./academic.css">
-<link rel="stylesheet" href="./student-portal.css?v=20261204-student-id">
+<link rel="stylesheet" href="./student-portal.css?v=20261204-student-profile-settings">
 <link rel="stylesheet" href="./command-centre.css?v=20261019-principal-v2">
 <link rel="stylesheet" href="./sounds/sound.css?v=20261016"><link rel="stylesheet" href="./theme-system.css?v=20261018">
 <script src="./config.js"></script><script src="./noor-password-policy.js?v=20261115-security-1"></script><script src="./noor-profile-groups.js?v=20261113-year-access-1"></script><script src="./noor-profile-editor.js?v=20261118-settings-1"></script><script src="./noor-account-context.js?v=20261113-creator-1"></script><script src="./noor-platform-access.js?v=20261115-clean-phone-1"></script><script src="./noor-shared-timetable.js?v=20261202-school-periods-1"></script><script src="./noor-school-branding.js?v=20261111-profile-theme-4"></script>
@@ -943,6 +943,11 @@ function makeJoinCode(){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const byt
 async function createSchool(e){e.preventDefault();const name=$('newSchoolName').value.trim(),address=$('newSchoolAddress').value.trim(),official_email=$('newSchoolOfficialEmail').value.trim(),contact_phone=$('newSchoolPhone').value.trim(),logo=$('newSchoolLogo').value.trim()||null,code=makeJoinCode();try{const {data:newSchool,error}=await supabaseClient.from('schools').insert({name,address,official_email,contact_phone,logo_url:logo,join_code:code,is_active:true,verification_status:'pending',account_status:'pending',created_by:currentUser.id}).select('id,name,logo_url,is_active,verification_status,account_status').single();if(error)throw error;currentSchool=newSchool;$('newSchoolForm').reset();toast('School record created. It stays restricted until identity verification and approval.','success');await loadSchoolList();await loadSchools();renderWorkspace();openView('schools');}catch(err){toast(friendlyError(err),'error');}}
 async function renderSettings(){
  const role=currentProfile.role;
+ if(role==='student'){
+  $('view-settings').innerHTML='<div id="noorProfileSettings"></div>';
+  await window.NOOR_STUDENT_PORTAL?.mountSettings($('noorProfileSettings'));
+  return;
+ }
  $('view-settings').innerHTML=`<div class="headrow"><div><div class="eyebrow">Workspace configuration</div><h1>Settings</h1><p>Edit your personal profile, photo and account details. School and role permissions remain protected.</p></div></div>
  <div class="panel"><div class="detailgrid"><div class="detail"><small>Account</small><b>${escapeHtml(currentProfile.email||currentUser.email)}</b></div><div class="detail"><small>Role</small><b>${escapeHtml(ROLE_LABEL[role]||role)}</b></div><div class="detail"><small>School</small><b>${escapeHtml(currentSchool?.name||workspaceLabel())}</b></div><div class="detail"><small>School number</small><b>${escapeHtml(currentSchool?.school_number||'—')}</b></div><div class="detail"><small>Account status</small><b>${escapeHtml(currentProfile.status)}</b></div></div>
  <div id="noorProfileSettings"></div><div id="noorSignatureSettings"></div><div id="noorStampSettings"></div><hr class="divider"><h3 style="font:800 14px Manrope;margin:0 0 8px">Profile photo</h3><p class="small-note">Upload a clear JPG, PNG or WebP image (maximum 3 MB).</p><div class="field"><input id="settingsProfilePhoto" type="file" accept="image/jpeg,image/png,image/webp"></div><button class="btn" id="saveProfilePhoto" type="button">Update profile photo</button><div id="profilePhotoStatus" class="small-note" style="margin-top:8px"></div>
@@ -952,7 +957,7 @@ async function renderSettings(){
  window.NOOR_PLATFORM_ACCESS?.mountMessages($('noorOwnerMessagesSettings'));
  if(role==='teacher')window.NOOR_ANNUAL_REPORTS?.signatureSettings($('noorSignatureSettings'));
  if(['principal','owner'].includes(role))window.NOOR_ANNUAL_REPORTS?.stampSettings($('noorStampSettings'));
- if(role==='student'){await window.NOOR_STUDENT_PORTAL?.mountSettings($('noorProfileSettings'));}else{const box=$('noorProfileSettings');box.innerHTML='<hr class="divider"><h3>Profile Details</h3><p class="small-note">Update your name, contact details and personal information.</p><button class="btn" type="button" id="settingsEditIdentity">Edit Profile</button>';box.querySelector('button').onclick=()=>window.NOOR_PROFILE_EDITOR?.open(renderSettings);}
+ {const box=$('noorProfileSettings');box.innerHTML='<hr class="divider"><h3>Profile Details</h3><p class="small-note">Update your name, contact details and personal information.</p><button class="btn" type="button" id="settingsEditIdentity">Edit Profile</button>';box.querySelector('button').onclick=()=>window.NOOR_PROFILE_EDITOR?.open(renderSettings);}
  if(window.NOOR_ACCOUNT_CONTEXT?.enabled())window.NOOR_INSTITUTION_ACCESS?.mountCodes($('noorSecureJoinCodes'));
  window.NOOR_SECURE_AI?.mountSettings($('noorAISettings'));
  $('saveSchoolLogo')?.addEventListener('click',async()=>{
@@ -1037,7 +1042,7 @@ window.NOOR_CANONICAL_ONBOARDING?.prepare();
 <script src="./command-centre.js?v=20261106-principal-compact-3"></script>
 <script src="./principal-studio.js?v=20261028-manager-mobile"></script><link rel="stylesheet" href="./noor-reference-enhancements.css?v=20261105-profile-1"><script src="./noor-dashboard-charts.js?v=20261105-reference-1"></script><script src="./noor-class-performance.js?v=20261204-private-reports-3"></script><script src="./noor-holiday-engine.js?v=20261109-regional-2026-1"></script><script src="./noor-report-files.js?v=20261204-school-report-setup-4"></script>
 <script src="./noor-annual-reports.js?v=20261204-manager-save-all-6"></script><link rel="stylesheet" href="./noor-staff-panel.css?v=20261106-staff-reference-2"><script src="./noor-staff-panel.js?v=20261204-attendance-ux-1"></script><script src="./noor-principal-workspace.js?v=20261106-staff-reference-2"></script><script src="./noor-principal-data.js?v=20261202-schemafix-3"></script><script src="./noor-principal-reference-ui.js?v=20261202-secondary-all-grades-6"></script><script src="./principal-live.js?v=20261202-school-periods-1"></script>
-<script src="./noor-year-records.js?v=20261113-year-access-1"></script><script src="./noor-member-access.js?v=20261204-bulk-class-2"></script>
+<script src="./noor-year-records.js?v=20261204-report-location"></script><script src="./noor-member-access.js?v=20261204-bulk-class-2"></script>
 <!-- Always-visible fallback: the sound buttons remain visible even if app scripts fail. -->
 <style>
 #noorSoundQuickControl{position:fixed!important;right:12px!important;bottom:12px!important;z-index:2147483647!important;display:flex!important;align-items:center!important;padding:0!important;background:transparent!important;border:0!important;border-radius:999px!important;box-shadow:none!important}
@@ -1105,7 +1110,7 @@ window.NOOR_CANONICAL_ONBOARDING?.prepare();
 <script src="./teacher-profile-editor.js?v=20261104-dark-profile-1"></script>
 <script src="./noor-classroom-connect.js?v=20261115-simple-chat-1"></script>
 <script src="./noor-teacher-attendance-view.js?v=20261204-report-icons-1"></script>
-<script src="./student-portal.js?v=20261204-student-id"></script>
+<script src="./student-portal.js?v=20261204-student-profile-settings"></script>
 <script src="./teacher-classroom.js?v=20261020-student-lc4"></script>
 <script src="./guide-avatar.js?v=20261114-chat-visible-2"></script>
 <script src="./noor-dashboard-navigation.js?v=20261027-reference-1"></script>

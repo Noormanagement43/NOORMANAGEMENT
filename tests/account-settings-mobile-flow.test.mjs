@@ -37,3 +37,16 @@ test('Settings offers complete personal editing on principal and teacher; studen
  assert.match(groups,/permission\?\.can_select===true/);
  assert.match(groups,/noor_select_student_section/);
 });
+
+test('student Settings renders only the profile editor and archives appear in My Reports',()=>{
+ const html=read('index.html'),student=read('student-portal.js'),archives=read('noor-year-records.js');
+ const settings=html.slice(html.indexOf('async function renderSettings()'));
+ const studentBranch=settings.slice(0,settings.indexOf('Workspace configuration'));
+ assert.match(studentBranch,/if\(role==='student'\)[\s\S]*mountSettings\(\$\('noorProfileSettings'\)\)[\s\S]*return;/);
+ const editor=student.slice(student.indexOf('async function mountSettings(host)'));
+ assert.match(editor,/<h1>Edit Profile<\/h1>/);
+ assert.match(editor,/studentProfileForm\(p\(\)\)/);
+ assert.doesNotMatch(editor,/view\('profile'\)|renderShell/);
+ assert.match(archives,/#view-my-reports\.active/);
+ assert.doesNotMatch(archives,/#view-settings/);
+});

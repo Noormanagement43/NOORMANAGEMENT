@@ -155,3 +155,16 @@ body.noor-student-mode{background:#f9f7fc;color:#302a37;font-size:14px}
  .sp-id-class { grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: 12px; }
  .sp-id-contact { font-size: 13px; }
 }
+
+.sp-profile-settings {
+ max-width: 720px;
+ margin-inline: auto;
+}
+.sp-profile-settings h1 { margin: 0 0 16px; }
+.sp-profile-settings .noor-profile-groups[hidden] { display: none; }
+.sp-profile-settings button[type=submit] { justify-self: start; }
+.sp-profile-extra summary { cursor: pointer; font-weight: 700; padding-block: 8px; }
+.sp-profile-extra[open] summary { margin-bottom: 8px; }
+@media (max-width: 640px) {
+ .sp-profile-settings button[type=submit] { width: 100%; }
+}

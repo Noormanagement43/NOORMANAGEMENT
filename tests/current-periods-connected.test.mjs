@@ -9,3 +9,11 @@ function parentTimetable(links){const today=['Sunday','Monday','Tuesday','Wednes
 test('parent timetable only includes linked section and its class, never siblings or other schools',async()=>{const x=parentTimetable(['own']),r=await x.api.load();assert.equal(r.error,null);assert.deepEqual(Array.from(r.data,p=>p.id),['all','ownperiod']);assert.equal(x.writes.length,0);});
 test('no guardian links means no timetable records, without inferring access from a class name',async()=>{const x=parentTimetable([]),r=await x.api.load();assert.equal(r.error,null);assert.equal(r.data.length,0);assert.equal(r.guardianGroupCount,0);});
 test('check-in is the first teacher card and the header uses the existing avatar asset',()=>{const s=read('teacher-reference.js');assert.match(s,/wrapper.innerHTML='<div class="noor-t4">'\+checkinHTML/);assert.equal((s.match(/id="ntCheckIn"/g)||[]).length,1);const html=read('index.html');assert.match(html,/id="noorHeaderAI"[^>]+><img class="noor-header-ai-avatar" src="\.\/assets\/guide-avatar.png"/);assert.match(html,/NOOR_PARENT_DASHBOARD\?\.mount/);});
+test('today’s manually started period is live outside its planned time and replaces a scheduled row for the same teacher',()=>{
+ const a=experience(),at=new Date('2026-11-14T05:00:00Z'),teacher_id='teacher';
+ const late=p({id:'started',teacher_id,start_time:'08:00',end_time:'09:00',progress_status:'ongoing',lesson_date:'2026-11-14'});
+ const scheduled=p({id:'scheduled',teacher_id});
+ assert.deepEqual(Array.from(a.runningPeriods([late,scheduled],new Map(),'Asia/Kolkata',at),row=>row.id),['started']);
+ assert.equal(a.runningPeriods([{...late,lesson_date:'2026-11-13'}],new Map(),'Asia/Kolkata',at).length,0);
+ assert.match(a.readerFocus([late],{timeZone:'Asia/Kolkata',at}),/>Live</);
+});

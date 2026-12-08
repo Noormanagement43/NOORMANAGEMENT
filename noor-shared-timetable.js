@@ -14,6 +14,7 @@ async function context(){
  if(result.data?.length!==1)throw Error('Your school membership has not been migrated to the Noor database. Timetable editing becomes available after your real school membership is restored.');
  const m=result.data[0];const school=await a.db.from('institutions').select('id,name,status,timezone').eq('id',m.institution_id).single();
  if(school.error)throw school.error;if(school.data.status!=='active')throw Error('Your school is not active.');
+ if(A().user?.id!==id||A().schoolId!==m.institution_id)throw Error('Account changed. Reopen the timetable.');
  return{db:a.db,userId:id,membership:m,school:school.data};
 }
 function state(row,tz='Asia/Kolkata',at=new Date()){
@@ -23,13 +24,23 @@ function state(row,tz='Asia/Kolkata',at=new Date()){
 }
 function expandPeriods(rows,tz){const today=days.indexOf(new Intl.DateTimeFormat('en-GB',{timeZone:tz||'Asia/Kolkata',weekday:'long'}).format(new Date()));return rows.flatMap(row=>row.repeats_daily?days.map((_,weekday)=>({...row,weekday,...(weekday===today?{}:{lesson:undefined,topic:undefined,completed:undefined,progress_status:undefined,lesson_date:undefined}),schedule_status:state({...row,weekday},tz)})):[row]);}
 function uniquePeriods(rows){return [...new Map([...rows.filter(row=>row.weekday!==weekday()),...rows.filter(row=>row.weekday===weekday())].map(row=>[row.id,row])).values()];}
+async function allRows(query){
+ if(typeof query.range!=='function')return query;
+ const data=[];
+ for(let offset=0;;offset+=500){
+  const page=await query.range(offset,offset+499);
+  if(page.error)return page;
+  data.push(...page.data);
+  if(page.data.length<500)return {data};
+ }
+}
 async function read(){
  const c=await context();
  const [periods,groups,slots,lessons]=await Promise.all([
- c.db.from('teacher_timetable_periods').select('id,institution_id,teacher_membership_id,academic_group_id,weekday,period_number,start_time,end_time,subject_name,room_label,created_by,repeats_daily').eq('institution_id',c.school.id).order('weekday').order('start_time'),
+ allRows(c.db.from('teacher_timetable_periods').select('id,institution_id,teacher_membership_id,academic_group_id,weekday,period_number,start_time,end_time,subject_name,room_label,created_by,repeats_daily').eq('institution_id',c.school.id).order('weekday').order('start_time').order('id')),
  window.NOOR_SCHOOL_STRUCTURE?.fetchGroups?window.NOOR_SCHOOL_STRUCTURE.fetchGroups(c.db,c.school.id).then(rows=>({data:rows.filter(x=>x.is_active)})):c.db.from('academic_groups').select('id,name,group_type,parent_group_id,is_active').eq('institution_id',c.school.id).eq('is_active',true),
  c.db.from('institution_period_slots').select('period_number,start_time,end_time').eq('institution_id',c.school.id).order('period_number'),
- c.db.from('noor_daily_period_lessons').select('period_id,lesson_date,lesson,topic,completed,progress_status,planned_subject_name').eq('institution_id',c.school.id).eq('lesson_date',schoolDay(c.school.timezone))
+ allRows(c.db.from('noor_daily_period_lessons').select('period_id,lesson_date,lesson,topic,completed,progress_status,planned_subject_name').eq('institution_id',c.school.id).eq('lesson_date',schoolDay(c.school.timezone)).order('period_id'))
  ]);
  for(const result of [periods,groups,slots,lessons])if(result.error)throw result.error;
  if(A().user?.id!==c.userId||(A().profile?.institution_id||A().schoolId)!==c.school.id)throw Error('Your account changed. Reopen the timetable.');
@@ -37,7 +48,8 @@ async function read(){
  let guardianGroups=null;
  if(c.membership.role==='parent'){const result=await c.db.rpc('noor_guardian_group_ids',{p_institution:c.school.id});if(result.error)throw result.error;guardianGroups=new Set((result.data||[]).filter(x=>x.group_role==='student').map(x=>x.group_id));for(const g of gs)if(guardianGroups.has(g.id)&&g.group_type==='section'&&g.parent_group_id)guardianGroups.add(g.parent_group_id);}
  if(A().user?.id!==c.userId||(A().profile?.institution_id||A().schoolId)!==c.school.id)throw Error('Your account changed. Reopen the timetable.');
- const stored=(periods.data||[]).filter(p=>{const g=gs.find(x=>x.id===p.academic_group_id);return p.institution_id===c.school.id&&(!guardianGroups||guardianGroups.has(p.academic_group_id))&&g&&(g.group_type!=='section'||gs.some(parent=>parent.id===g.parent_group_id&&parent.is_active!==false));}).map(p=>{const g=gs.find(x=>x.id===p.academic_group_id),parent=gs.find(x=>x.id===g?.parent_group_id);return{...p,...((lessons.data||[]).find(x=>x.period_id===p.id)||{}),subject_name:((lessons.data||[]).find(x=>x.period_id===p.id)?.planned_subject_name||p.subject_name),weekday:Number(p.weekday),school_id:p.institution_id,teacher_id:p.teacher_membership_id,class_id:parent?.id||g?.id||null,section_id:g?.group_type==='section'?g.id:null,class_label:parent?parent.name+' · '+g.name:g?.name||'No class linked',block_type:'class',approval_status:'approved',schedule_status:state(p,c.school.timezone)};});
+ const byPeriod=new Map((lessons.data||[]).map(row=>[row.period_id,row]));
+ const stored=(periods.data||[]).filter(p=>{const g=gs.find(x=>x.id===p.academic_group_id);return p.institution_id===c.school.id&&(!guardianGroups||guardianGroups.has(p.academic_group_id))&&g&&(g.group_type!=='section'||gs.some(parent=>parent.id===g.parent_group_id&&parent.is_active!==false));}).map(p=>{const g=gs.find(x=>x.id===p.academic_group_id),parent=gs.find(x=>x.id===g?.parent_group_id);return{...p,...(byPeriod.get(p.id)||{}),subject_name:(byPeriod.get(p.id)?.planned_subject_name||p.subject_name),weekday:Number(p.weekday),school_id:p.institution_id,teacher_id:p.teacher_membership_id,class_id:parent?.id||g?.id||null,section_id:g?.group_type==='section'?g.id:null,class_label:parent?parent.name+' · '+g.name:g?.name||'No class linked',block_type:'class',approval_status:'approved',schedule_status:state(p,c.school.timezone)};});
  const data=expandPeriods(stored,c.school.timezone);
  return{...c,data,groups:gs,slots:slots.data||[],guardianGroupCount:guardianGroups?.size};
 }
@@ -124,17 +136,18 @@ async function openSlots(options={}){const d=shell(options.extra?'Create Extra P
 async function saveLesson(period,values){const c=await context();if(!['teacher','faculty'].includes(c.membership.role)||period.teacher_membership_id!==c.membership.id||period.institution_id!==c.school.id)throw Error('You can edit only your own daily lesson.');if(!/^\d{4}-\d{2}-\d{2}$/.test(values.lesson_date))throw Error('Choose the lesson date.');const lesson=String(values.lesson||'').trim(),topic=String(values.topic||'').trim();if(lesson.length>2000||topic.length>2000)throw Error('Lesson and topic must each be within 2000 characters.');const result=await c.db.from('noor_daily_period_lessons').upsert({period_id:period.id,institution_id:c.school.id,lesson_date:values.lesson_date,lesson,topic,completed:values.completed===true||values.completed==='on'},{onConflict:'period_id,lesson_date'}).select('period_id').single();if(result.error)throw result.error;window.dispatchEvent(new CustomEvent('noor:timetable-saved'));return result.data;}
 async function openDaily(period){const d=shell('Daily lesson & topic');try{const r=await read(),p=r.data.find(x=>x.id===period.id&&x.weekday===weekday())||r.data.find(x=>x.id===period.id);if(!p||p.teacher_membership_id!==r.membership.id)throw Error('Only your own periods can be edited.');d.querySelector('[data-tt-body]').innerHTML='<p>'+esc(p.subject_name+' · '+p.class_label)+'</p><form class="noor-tt-form"><label>Date<input name="lesson_date" type="date" value="'+schoolDay(r.school.timezone)+'" required></label><label>Chapter / lesson<textarea name="lesson" maxlength="2000">'+esc(p.lesson||'')+'</textarea></label><label>Topic<textarea name="topic" maxlength="2000">'+esc(p.topic||'')+'</textarea></label><label><input name="completed" type="checkbox" '+(p.completed?'checked':'')+'> Lesson completed</label><p data-tt-feedback role="status"></p><button type="submit">Save daily details</button></form>';const form=d.querySelector('form');form.elements.lesson_date.onchange=async()=>{try{const day=form.elements.lesson_date.value;const result=await r.db.from('noor_daily_period_lessons').select('lesson,topic,completed,progress_status').eq('institution_id',r.school.id).eq('period_id',p.id).eq('lesson_date',day).maybeSingle();if(result.error)throw result.error;if(form.elements.lesson_date.value!==day||A().user?.id!==r.userId)return;form.elements.lesson.value=result.data?.lesson||'';form.elements.topic.value=result.data?.topic||'';form.elements.completed.checked=!!result.data?.completed;}catch(ex){d.querySelector('[data-tt-feedback]').textContent=ex.message;}};form.onsubmit=async e=>{e.preventDefault();try{if(A().user?.id!==r.userId)throw Error('Account changed.');await saveLesson(p,Object.fromEntries(new FormData(e.target)));await open();}catch(ex){d.querySelector('[data-tt-feedback]').textContent=ex.message;}};}catch(e){d.querySelector('[data-tt-body]').textContent=e.message;}}
 async function setProgress(period,status){const c=await context();if(!['ongoing','completed'].includes(status)||period.teacher_membership_id!==c.membership.id||period.institution_id!==c.school.id||!['teacher','faculty'].includes(c.membership.role))throw Error('Only your own period progress can be changed.');
- if(status==='ongoing'){
-  const result=await c.db.rpc('noor_start_school_period',{p_institution:c.school.id,p_period:period.id});
-  if(result.error)throw result.error;
-  if(A().user?.id===c.userId&&A().schoolId===c.school.id)window.dispatchEvent(new CustomEvent('noor:timetable-saved'));
-  return {period_id:result.data};
- }
- const date=schoolDay(c.school.timezone),old=await c.db.from('noor_daily_period_lessons').select('lesson,topic').eq('institution_id',c.school.id).eq('period_id',period.id).eq('lesson_date',date).maybeSingle();if(old.error)throw old.error;if(A().user?.id!==c.userId||A().schoolId!==c.school.id)throw Error('Account changed.');const r=await c.db.from('noor_daily_period_lessons').upsert({institution_id:c.school.id,period_id:period.id,lesson_date:date,lesson:old.data?.lesson||'',topic:old.data?.topic||'',completed:status==='completed',progress_status:status},{onConflict:'period_id,lesson_date'}).select('period_id').single();if(r.error)throw r.error;window.dispatchEvent(new CustomEvent('noor:timetable-saved'));return r.data;}
+ const rpc=status==='ongoing'?'noor_start_school_period':'noor_complete_school_period';
+ const result=await c.db.rpc(rpc,{p_institution:c.school.id,p_period:period.id});
+ if(result.error)throw result.error;
+ if(A().user?.id!==c.userId||A().schoolId!==c.school.id)throw Error('Account changed. Reopen the timetable.');
+ changed();
+ return {period_id:result.data};
+}
 async function removePeriod(period){const c=await context();if(!['teacher','faculty'].includes(c.membership.role)||period.teacher_membership_id!==c.membership.id||period.institution_id!==c.school.id)throw Error('Only your own periods can be removed.');const r=await c.db.from('teacher_timetable_periods').delete().eq('id',period.id).eq('institution_id',c.school.id).eq('teacher_membership_id',c.membership.id).select('id').single();if(r.error)throw r.error;window.dispatchEvent(new CustomEvent('noor:timetable-saved'));return r.data;}
 let refreshTimer=null;
 function changed(){if(dialog?.dataset.mode==='day'){openDay(dialog._dayOptions||{});}clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{window.dispatchEvent(new CustomEvent('noor:timetable-saved'));if(dialog?.dataset.mode==='list')open();},120);}
-function subscribe(){const a=A(),key=a.user?.id+':'+a.schoolId;if(!current()||!a.db||!a.user?.id||!a.schoolId)return;if(channelKey===key)return;if(channel)a.db.removeChannel(channel);channelKey=key;channel=a.db.channel('noor-destination-timetable-'+key);for(const table of ['teacher_timetable_periods','institution_period_slots','noor_daily_period_lessons','academic_group_memberships','academic_groups','noor_guardian_links'])channel.on('postgres_changes',{event:'*',schema:'public',table,filter:'institution_id=eq.'+a.schoolId},changed);channel.subscribe();}
+function subscribe(){const a=A(),key=a.user?.id+':'+a.schoolId;if(!current()||!a.db||!a.user?.id||!a.schoolId)return;if(channelKey===key)return;if(channel)a.db.removeChannel(channel);channelKey=key;channel=a.db.channel('noor-destination-timetable-'+key);for(const table of ['teacher_timetable_periods','institution_period_slots','noor_daily_period_lessons','academic_group_memberships','academic_groups','noor_guardian_links'])channel.on('postgres_changes',{event:'*',schema:'public',table,filter:'institution_id=eq.'+a.schoolId},changed);channel.subscribe(status=>{if(status==='SUBSCRIBED')changed();});}
+window.addEventListener?.('online',()=>{if(current()&&A().user?.id&&A().schoolId)changed();});
 
 const weekday=()=>days.indexOf(new Intl.DateTimeFormat('en-GB',{timeZone:A().school?.timezone||'Asia/Kolkata',weekday:'long'}).format(new Date()));
 window.NOOR_SHARED_TIMETABLE=Object.freeze({expandPeriods,uniquePeriods,schoolDay,weekday,current,context,load,save,saveSlot,saveLesson,setProgress,removePeriod,open,openDay,openDaily,openEditor,openSlots,subscribe,status:state});

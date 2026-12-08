@@ -68,7 +68,7 @@ function ownClassPeriods(rows,me,school){
  });
 }
 function studentPeriodState(row){
- if(window.NOOR_DASHBOARD_EXPERIENCE?.periodState){const label=window.NOOR_DASHBOARD_EXPERIENCE.teacherPeriodState(row,new Map(),app().school?.timezone);return{label,tone:label==='Complete'?'np-finished':label==='Live'?'np-ongoing':''};}
+ if(window.NOOR_DASHBOARD_EXPERIENCE?.periodState){const label=window.NOOR_DASHBOARD_EXPERIENCE.teacherPeriodState(row,new Map(),app().school?.timezone);return{label:label==='Live'?'LIVE':label==='Pending'?'Upcoming':label,tone:label==='Complete'?'np-finished':label==='Live'?'np-ongoing':''};}
  if(row.completed||row.progress_status==='completed')return{label:'Completed',tone:'np-finished'};
  if(row.progress_status==='ongoing')return{label:'In Progress',tone:'np-ongoing'};
  if(row.schedule_status==='Scheduled now')return{label:'Scheduled now',tone:'np-scheduled'};
@@ -88,7 +88,7 @@ function studentPeriodCards(rows,linked=true){
 }
 async function studentPeriods(school){
  const result=await window.NOOR_SHARED_TIMETABLE.load();if(result.error||!result.data?.length)return result;
- const names=await db().rpc('noor_period_teacher_names',{p_institution:school});if(names.error)return {...result,error:names.error};
+ const names=await db().rpc('noor_period_teacher_names',{p_institution:school});if(names.error)return {...result,data:ownClassPeriods(result.data,p(),school)};
  return {...result,data:ownClassPeriods(result.data,p(),school).map(x=>({...x,teacher_name:(names.data||[]).find(p=>p.period_id===x.id)?.teacher_name||'Teacher'}))};
 }
 async function canonicalJobs(school,me){
@@ -377,7 +377,7 @@ function connectLive(){
  const current=u().id+':'+sid();if(channel&&activeStudent===current)return;
  if(channel){db().removeChannel(channel);channel=null;}
  activeStudent=current;
- const tables=window.NOOR_ACCOUNT_CONTEXT?.enabled()?['noor_learning_items','noor_assignment_submissions','noor_assessment_results','noor_calendar_events','noor_student_personal_items','attendance_records','teacher_timetable_periods','noor_daily_period_lessons','academic_group_memberships','noor_class_questions']:['noor_student_assignments','noor_student_submissions','school_notices','calendar_events','smart_notes','assessment_results','attendance_records'];
+ const tables=window.NOOR_ACCOUNT_CONTEXT?.enabled()?['noor_learning_items','noor_assignment_submissions','noor_assessment_results','noor_calendar_events','noor_student_personal_items','attendance_records','academic_group_memberships','noor_class_questions']:['noor_student_assignments','noor_student_submissions','school_notices','calendar_events','smart_notes','assessment_results','attendance_records'];
  const c=db().channel('noor-student-live-'+u().id);
  tables.forEach(table=>c.on('postgres_changes',{event:'*',schema:'public',table,filter:(window.NOOR_ACCOUNT_CONTEXT?.enabled()?'institution_id':'school_id')+'=eq.'+sid()},()=>{
    if(document.visibilityState==='visible')refresh(true);
@@ -386,27 +386,42 @@ function connectLive(){
 }
 async function render(){if(!mine())return;document.body.classList.add('noor-student-mode');root().innerHTML='<div class="sp-root">'+empty('Loading your private school records…')+'</div>';loading=true;try{await readAll();overview();connectLive()}catch(e){root().innerHTML='<div class="sp-root">'+empty('Student portal could not load: '+(e.message||e))+'</div>'}finally{loading=false}}
 async function refresh(silent=false){if(loading||!mine())return;loading=true;try{await readAll();const id=document.querySelector('#workspace .view.active')?.id?.replace('view-','');if(id==='overview')overview();else if(id==='school-calendar')window.NOOR_SCHOOL_CALENDAR?.open();else await run(id);if(!silent)app().toast?.('Student data refreshed.','success')}catch(e){app().toast?.(e.message||'Refresh failed','error')}finally{loading=false}}
-let lastPeriodRefresh=0;
+let lastPeriodRefresh=0,periodRead=false,periodQueued=false;
 function paintCurrentPeriods(){
- const host=root()?.querySelector('#spCurrentPeriods');
- if(!host)return;
  const day=window.NOOR_SHARED_TIMETABLE.weekday(),rows=studentDayPeriods(data.periods||[],p(),sid(),day);
- host.innerHTML=window.NOOR_DASHBOARD_EXPERIENCE.readerFocus(rows);
- const scheduleHost=root()?.querySelector('.sp-ref-schedule');
+ const host=root()?.querySelector('#spCurrentPeriods');
+ if(host)host.innerHTML=window.NOOR_DASHBOARD_EXPERIENCE.readerFocus(rows);
+ const active=document.querySelector('#workspace .view.active');
+ if(active?.id==='view-student-schedule'){schedule();return;}
+ const scheduleHost=host&&root().querySelector('.sp-ref-schedule');
  if(scheduleHost)scheduleHost.outerHTML=studentPeriodCards(rows,scheduleHost.querySelector('button')!==null);
 }
-window.addEventListener('noor:period-clock',async()=>{
- if(!mine()||document.hidden||!root()?.classList.contains('active'))return;
- if(periodClockDay&&periodClockDay!==window.NOOR_SHARED_TIMETABLE.schoolDay(app().school?.timezone)){refresh(true);return;}
- paintCurrentPeriods();
- if(!window.NOOR_ACCOUNT_CONTEXT?.enabled()||loading||Date.now()-lastPeriodRefresh<30000)return;
- lastPeriodRefresh=Date.now();
+async function refreshCurrentPeriods(){
+ if(!mine()||document.hidden||!window.NOOR_ACCOUNT_CONTEXT?.enabled())return;
+ if(periodRead){periodQueued=true;return;}
+ periodRead=true;
  const uid=u().id,school=sid(),group=p().section_id||p().class_id;
  try{
   const result=await studentPeriods(school);
-  if(result.error||loading||u()?.id!==uid||sid()!==school||(p().section_id||p().class_id)!==group||!root()?.classList.contains('active'))return;
-  data.periods=result.data;paintCurrentPeriods();
+  if(result.error||u()?.id!==uid||sid()!==school||(p().section_id||p().class_id)!==group)return;
+  lastPeriodRefresh=Date.now();
+  periodClockDay=window.NOOR_SHARED_TIMETABLE.schoolDay(app().school?.timezone);
+  data.periods=result.data;
+  if(!loading)paintCurrentPeriods();
  }catch{/* Realtime and the next clock tick can retry. */}
+ finally{
+  periodRead=false;
+  if(periodQueued){periodQueued=false;void refreshCurrentPeriods();}
+ }
+}
+window.addEventListener('noor:period-clock',()=>{
+ if(!mine()||document.hidden||loading)return;
+ const active=document.querySelector('#workspace .view.active');
+ if(active!==root()&&active?.id!=='view-student-schedule')return;
+ if(window.NOOR_ACCOUNT_CONTEXT?.enabled()){
+  if(periodClockDay!==window.NOOR_SHARED_TIMETABLE.schoolDay(app().school?.timezone)||Date.now()-lastPeriodRefresh>=30000)
+   void refreshCurrentPeriods();
+ }else paintCurrentPeriods();
 });
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mine())refresh(true);});
 const eventArea=()=>document.getElementById('workspace');
@@ -474,7 +489,11 @@ document.addEventListener('submit',async e=>{
  }catch(ex){app().toast?.(ex.message||'Unable to save','error');const target=f.closest('.sp-card')?.querySelector('[id$="Msg"],[id^="spSubmitMsg"]');if(target){target.hidden=false;target.className='sp-status error';target.textContent=ex.message||String(ex);}}
  finally{if(button)button.disabled=false}
 });
-window.addEventListener('noor:timetable-saved',()=>{if(mine()){readAll().then(()=>{const id=document.querySelector('.view.active')?.id?.replace('view-','');if(id==='student-schedule')schedule();else if(id==='school-calendar')window.NOOR_SCHOOL_CALENDAR?.open();else if(id==='overview')overview();}).catch(()=>{});}});
+window.addEventListener('noor:timetable-saved',()=>{
+ if(!mine())return;
+ if(window.NOOR_ACCOUNT_CONTEXT?.enabled())void refreshCurrentPeriods();
+ else void refresh(true);
+});
 async function mountSettings(host){
  if(!host||!mine())return;
  host.innerHTML='<div class="sp-root sp-profile-settings"><section class="sp-card"><h1>Edit Profile</h1>'+studentProfileForm(p())+'</section></div>';

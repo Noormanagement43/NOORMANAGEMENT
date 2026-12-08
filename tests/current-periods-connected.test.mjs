@@ -17,3 +17,14 @@ test('today’s manually started period is live outside its planned time and rep
  assert.equal(a.runningPeriods([{...late,lesson_date:'2026-11-13'}],new Map(),'Asia/Kolkata',at).length,0);
  assert.match(a.readerFocus([late],{timeZone:'Asia/Kolkata',at}),/>Live</);
 });
+
+test('canonical dashboards show LIVE only after a saved start and clear it on completion',()=>{
+ const a=experience(),at=new Date('2026-11-14T05:00:00Z'),date='2026-11-14',timezone='Asia/Kolkata';
+ const planned=p({institution_id:'school',period_number:1});
+ const started={...planned,lesson_date:date,progress_status:'ongoing'};
+ assert.equal(a.teacherPeriodState(planned,new Map(),timezone,at),'Upcoming');
+ assert.equal(a.runningPeriods([planned],new Map(),timezone,at).length,0);
+ assert.match(a.readerFocus([started],{timeZone:timezone,at}),/>LIVE</);
+ assert.equal(a.runningPeriods([{...started,progress_status:'completed'}],new Map(),timezone,at).length,0);
+ assert.equal(a.teacherPeriodState({...started,progress_status:'completed'},new Map(),timezone,at),'Complete');
+});

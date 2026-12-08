@@ -30,6 +30,7 @@
 #workspace #noor-principal .pd-running-meta{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}
 #workspace #noor-principal .pd-running-meta span{display:inline-flex;align-items:center;max-width:100%;overflow-wrap:anywhere;background:var(--pd-ref-soft,var(--rose-soft));color:var(--pd-ref-ink,var(--ink));border-radius:8px;font-size:12px;font-weight:650;padding:4px 7px}
 #workspace #noor-principal .pd-running-time{display:flex;flex-wrap:wrap;align-items:center;gap:7px 10px;font-size:12px;color:var(--muted);margin-top:7px}
+#workspace #noor-principal .pd-running-state[data-live="true"]{color:var(--pd-ref-green,#237647)}
 #workspace #noor-principal .pd-running-state{color:var(--pd-ref-accent,var(--berry));font-weight:700}
 #workspace #noor-principal .pd-running-open{border:0;background:transparent;color:var(--pd-ref-accent,var(--berry));font-size:25px;line-height:1;min-width:28px;min-height:44px;align-self:center;padding:0}
 #workspace #noor-principal .pd-running-view{display:flex;align-items:center;justify-content:center;gap:18px;width:100%;min-height:47px;border:1px solid var(--action-fill,var(--pd-ref-accent));border-radius:11px;background:var(--action-fill,var(--pd-ref-accent));color:var(--action-ink,#fff);font:750 15px Inter,system-ui,sans-serif;margin-top:14px;cursor:pointer}

@@ -52,8 +52,9 @@ function statusHTML(p,run){
  '<span class="nt-subject-icon subject-'+subjectVisual(p.subject_name).tone+'" aria-hidden="true">'+icon+'</span>'+
  '<div class="nt-subject"><b>'+esc(p.subject_name)+'</b><small>'+(window.NOOR_CLASS_VISUALS?.label(p.class_label)||esc(p.class_label))+(p.room_label?' · '+esc(p.room_label):'')+'</small>'+
  (p.lesson||p.topic?'<span class="nt-period-topic">'+esc([p.lesson,p.topic].filter(Boolean).join(' · '))+'</span>':'')+'</div>'+
- '<div class="nt-period-status"><span class="nt-period-badge '+badge.tone+'">'+badge.label+'</span>'+
+ '<div class="nt-period-status"><span class="nt-period-badge '+badge.tone+'">'+(badge.tone==='current'&&p.institution_id?'LIVE':badge.label)+'</span>'+
  (canStart?'<button type="button" class="nt-period-start" data-start-period="'+esc(p.id)+'">Start period</button>':'')+
+ (badge.tone==='current'&&p.institution_id?'<button type="button" class="nt-period-start" data-complete-period="'+esc(p.id)+'">Complete period</button>':'')+
  '</div></div></article>';
 }
 function periodSlotsHTML(periods,runs,defaults=[]){
@@ -198,12 +199,14 @@ function onClick(e){
  if(b.id==='ntEditTimetable'){showPeriodEditor(null);return}
  if(b.dataset.editPeriod){const ownPeriod=current?.periods.find(x=>x.id===b.dataset.editPeriod);if(ownPeriod)showPeriodEditor(ownPeriod);return}
  if(b.dataset.startPeriod){startPeriod(b.dataset.startPeriod,b);return}
+ if(b.dataset.completePeriod){completePeriod(b.dataset.completePeriod,b);return}
  if(b.id==='ntCheckIn'){checkIn(b);return}
  if(b.id==='ntTogglePlanner'){const p=document.getElementById('ntTeacherPlanners');if(p)p.style.display=p.style.display==='none'?'block':'none';return}
  if(b.id==='ntNewTaskBtn'){showNewTaskModal();return}
  if(b.dataset.toggleTask){toggleTaskStatus(b.dataset.toggleTask,b);return}
 }
 async function startPeriod(periodId,button){
+ if(button.disabled)return;
  const app=get();
  const weekday=window.NOOR_DASHBOARD_EXPERIENCE.clock(app.school?.timezone).weekday;
  const period=current?.periods.find(row=>row.id===periodId&&Number(row.weekday)===weekday);
@@ -226,6 +229,19 @@ async function startPeriod(periodId,button){
   notify('Period started.');
   await render();
  }catch(error){notify(error.message||'Could not start the period.','error');}
+ finally{button.disabled=false;}
+}
+async function completePeriod(periodId,button){
+ if(button.disabled)return;
+ const weekday=window.NOOR_SHARED_TIMETABLE.weekday();
+ const period=current?.periods.find(row=>row.id===periodId&&Number(row.weekday)===weekday);
+ if(!period)return;
+ button.disabled=true;
+ try{
+  await window.NOOR_SHARED_TIMETABLE.setProgress(period,'completed');
+  notify('Period completed.');
+  await render();
+ }catch(error){notify(error.message||'Could not complete the period.','error');}
  finally{button.disabled=false;}
 }
 async function checkIn(b){

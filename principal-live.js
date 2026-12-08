@@ -17,7 +17,7 @@ function activePeriods(periods,runs,now){
   return (p.weekday==null||Number(p.weekday)===now.weekday)&&(!p.block_type||p.block_type==='class')&&
    (!p.approval_status||p.approval_status==='approved')&&
    /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(end)&&
-   (p.lesson_date===now.day&&Boolean(now.day)&&p.progress_status==='ongoing'||start<=now.time&&now.time<end)&&!p.completed&&!['done','completed'].includes(run?.status)&&p.progress_status!=='completed';
+   (p.lesson_date===now.day&&Boolean(now.day)&&p.progress_status==='ongoing'||!p.institution_id&&start<=now.time&&now.time<end)&&!p.completed&&(p.institution_id||!['done','completed'].includes(run?.status))&&p.progress_status!=='completed';
  });
  const started=p=>Boolean(now.day&&p.lesson_date===now.day&&p.progress_status==='ongoing');
  const manualTeachers=new Set(live.filter(started).map(p=>p.teacher_id).filter(Boolean));
@@ -91,7 +91,7 @@ function setup(){
           </section>
           <section class="pd-card pd-running-card" data-feature-view="schedules">
             <header class="pd-focus-heading">
-              <div><h2>Running now</h2><p class="pd-running-clock" id="pd-running-clock">Checking school timetable…</p></div>
+              <div><h2>Active Classes</h2><p class="pd-running-clock" id="pd-running-clock" aria-label="Running now">Checking school timetable…</p></div>
               <span class="pd-running-live" id="pd-running-live" data-live="false">Checking</span>
             </header>
             <div id="pd-periods"><p class="pd-empty">Checking current periods…</p></div>
@@ -617,7 +617,7 @@ async function refresh(){
     const active=runningPeriods.length;
     // Verified daily summary only, never a synthetic school-health percentage.
     q('#pd-pulse-title').textContent='Live School Overview';
-    q('#pd-pulse-desc').textContent=classes.length+' active class records · '+today.marked+' student attendance marks today · '+active+(canonical?' periods scheduled now':' active teaching periods');
+    q('#pd-pulse-desc').textContent=classes.length+' active class records · '+today.marked+' student attendance marks today · '+active+' active teaching periods';
     q('#pd-pulse-active-classes').textContent=classes.length+' School Classes';
     q('#pd-pulse-reports').textContent=today.marked?today.marked+' Attendance Marks':'Attendance not submitted';
 
@@ -625,7 +625,7 @@ async function refresh(){
     q('#pd-kpis').innerHTML=metric('Students Present Today',attError?'—':`${today.marked?today.present:'—'} <em>/ ${today.total}</em>`,today.marked?`${today.marked} marked · ${today.total-today.marked} unmarked`:'Attendance not submitted','#8e4359',!attError&&today.marked?percent(today.present,today.total):null)+
       metric('Teachers Present Today',res.teachers?.error?'—':res.staff?.error?`— <em>/ ${teachers.length}</em>`:`${rows('staff').length?staffPresent:'—'} <em>/ ${teachers.length}</em>`,res.staff?.unavailable?'Staff check-in not configured':'Verified staff check-ins today','#8a633d',!res.staff?.error&&teachers.length?percent(staffPresent,teachers.length):null)+
       metric('Overall Attendance',attError||!total?'—':percent(present,total)+'%','Last 7 days · submitted marks','#3d795b',null)+
-      metric('Current Periods',res.periods?.error||res.runs?.error?'—':active,'Within scheduled time · completed periods excluded','#3e6b82',null);
+      metric('Current Periods',res.periods?.error||res.runs?.error?'—':active,'Active teaching periods','#3e6b82',null);
 
     const p=a().profile||{},school=a().school||{},h=Number(d.time.slice(0,2)),experience=window.NOOR_DASHBOARD_EXPERIENCE||{greeting:name=>'Welcome, '+String(name||'Principal'),brand:()=>'',dateLine:()=>''};
     const leadershipLabel=p.role==='manager'?'Manager':p.role==='owner'?'School Owner':'Principal';

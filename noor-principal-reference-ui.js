@@ -96,7 +96,7 @@ function running(periods,teachers,classes,sections,runs,photos={}){
   const assigned=cl+(sec?' '+sec.replace(/^section\s+/i,''):'');
   const period=Number.isInteger(Number(p.period_number))&&Number(p.period_number)>0?'Period '+Number(p.period_number):'Period not set';
   const started=runs.get(p.id)?.status==='ongoing'||p.progress_status==='ongoing';
-  const status=started?'In progress':'Scheduled now';
+  const status=p.institution_id?'LIVE':started?'In progress':'Scheduled now';
   const image=String(photos[p.teacher_id]||''),safePhoto=/^https:\/\/[^?#]+\/storage\/v1\/object\/sign\//i.test(image)?image:'';
   const initials=name.trim().split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase();
   const avatar=safePhoto?'<img src="'+E(safePhoto)+'" alt="'+E(name)+' photo" loading="lazy" referrerpolicy="no-referrer">':'<span class="pd-running-initials" aria-label="No teacher photo uploaded">'+E(initials)+'</span>';
@@ -104,7 +104,7 @@ function running(periods,teachers,classes,sections,runs,photos={}){
   '<div class="pd-running-copy"><button type="button" class="pd-running-name" data-view-teacher="'+E(p.teacher_id||'')+'">'+E(name)+'</button>'+
   '<div class="pd-running-subject">'+E(p.subject_name||'Subject not set')+'</div>'+
   '<div class="pd-running-meta"><span>'+E(assigned)+'</span><span>'+E(period)+'</span></div>'+
-  '<div class="pd-running-time"><span>'+E(cleanTime(p.start_time))+' – '+E(cleanTime(p.end_time))+'</span><span class="pd-running-state">'+status+'</span></div></div>'+
+  '<div class="pd-running-time"><span>'+E(cleanTime(p.start_time))+' – '+E(cleanTime(p.end_time))+'</span><span class="pd-running-state" data-live="'+(started&&!!p.institution_id)+'">'+status+'</span></div></div>'+
   '<button type="button" class="pd-running-open" data-pd-period="'+E(p.id)+'" aria-label="View '+E(period)+' details">›</button></article>';
  }).join('')+'</div>';
 }

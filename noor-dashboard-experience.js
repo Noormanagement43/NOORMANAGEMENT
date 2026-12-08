@@ -20,6 +20,7 @@
   if(row.completed||row.progress_status==='completed'||['done','completed'].includes(run?.status))return 'Completed';
   if(!valid||Number(row.weekday)!==now.weekday||row.approval_status&&row.approval_status!=='approved'||row.block_type&&row.block_type!=='class')return 'Scheduled';
   if(startedToday(row,now))return 'In progress';
+  if(row.institution_id&&app().profile?.role!=='parent')return 'Upcoming';
   if(now.time<start)return 'Upcoming';
   if(now.time>=end)return 'Awaiting update';
   return row.progress_status==='ongoing'||run?.status==='ongoing'?'In progress':'Scheduled now';
@@ -30,7 +31,7 @@
   const state=periodState(row,runs,timeZone,at);
   if(state==='In progress'||state==='Scheduled now')return 'Live';
   if(state==='Awaiting update'||state==='Completed')return 'Complete';
-  return state==='Upcoming'?'Pending':state;
+  return state==='Upcoming'&&!row.institution_id?'Pending':state;
  }
  function runningPeriods(rows=[],runs=new Map(),timeZone,at){
   const now=clock(timeZone,at);
@@ -40,7 +41,7 @@
  }
  function readerFocus(rows=[],options={}){
   const tz=options.timeZone||app().school?.timezone,live=runningPeriods(rows,new Map(),tz,options.at);
-  return '<section class="noor-live-periods" aria-label="Current active periods"><header><div><span class="noor-section-label">Current periods</span><h2>Running now</h2></div><span class="noor-live-indicator">'+(live.length?'● '+live.length+' live':'No current period')+'</span></header>'+ (live.length?live.map(p=>'<article><div><strong>'+escape(p.subject_name||'Class period')+'</strong><p>'+escape(p.class_label||'Class timetable')+' · '+escape(String(p.start_time).slice(0,5)+'–'+String(p.end_time).slice(0,5))+'</p><small>'+escape(p.teacher_name||'Teacher')+([p.lesson,p.topic].filter(Boolean).length?' · '+escape([p.lesson,p.topic].filter(Boolean).join(' · ')):'')+'</small></div><span class="noor-live-badge">Live</span></article>').join(''):'<p class="noor-period-empty">No periods are running right now. Open today’s timetable to see the full schedule.</p>')+'<button type="button" class="noor-secondary-action" data-noor-day-schedule>View today’s timetable</button></section>';
+  return '<section class="noor-live-periods" aria-label="Current active periods"><header><div><span class="noor-section-label">Current periods</span><h2>Running now</h2></div><span class="noor-live-indicator">'+(live.length?'● '+live.length+' live':'No current period')+'</span></header>'+ (live.length?live.map(p=>'<article><div><strong>'+escape(p.subject_name||'Class period')+'</strong><p>'+escape(p.class_label||'Class timetable')+' · '+escape(String(p.start_time).slice(0,5)+'–'+String(p.end_time).slice(0,5))+'</p><small>'+escape(p.teacher_name||'Teacher')+([p.lesson,p.topic].filter(Boolean).length?' · '+escape([p.lesson,p.topic].filter(Boolean).join(' · ')):'')+'</small></div><span class="noor-live-badge">'+(p.institution_id&&startedToday(p,clock(tz,options.at))?'LIVE':'Live')+'</span></article>').join(''):'<p class="noor-period-empty">No periods are running right now. Open today’s timetable to see the full schedule.</p>')+'<button type="button" class="noor-secondary-action" data-noor-day-schedule>View today’s timetable</button></section>';
  }
  function currentPeriod(rows=[],runs=new Map(),timeZone,at){
   const now=clock(timeZone,at),today=rows.filter(p=>Number(p.weekday)===now.weekday&&(!p.approval_status||p.approval_status==='approved')).sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)));

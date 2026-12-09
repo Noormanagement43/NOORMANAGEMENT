@@ -98,7 +98,8 @@ async function teacher(host){
    const group=gs.find(g=>g.group_id===q.academic_group_id);
    return '<article class="nq-review"><h3>'+E(q.title)+'</h3><p>'+E(q.subject_name)+' · '+E(group?.class_label||'Class')+' · '+E(q.quiz_date)+' · '+q.max_marks+' marks</p>'+
     '<button class="soft" data-review="'+q.id+'">Submissions & teacher review</button><div data-review-slot></div>'+
-    (available.has(q.id)?renderCatchUp(q):'')+'</article>';
+    (available.has(q.id)?renderCatchUp(q):recovery?.eligible(q)&&group?
+     '<button class="soft" data-section-recovery="'+E(q.id)+'">Smart Catch-Up</button><div></div>':'')+'</article>';
   }).join('');
   const ownIds=new Set(rows.map(q=>q.id));
   for(const q of available.values()){
@@ -120,6 +121,9 @@ async function teacher(host){
     finally{button.disabled=false;}
    };
   }
+  area.querySelectorAll('[data-section-recovery]').forEach(button=>button.onclick=()=>{
+   recovery.teacher(c,rows.find(q=>q.id===button.dataset.sectionRecovery),button.nextElementSibling);
+  });
   area.querySelectorAll('[data-catch-up]').forEach(button=>button.onclick=()=>{
    const quiz=available.get(button.dataset.catchUp),panel=button.nextElementSibling;
    panel.innerHTML='<div></div>';

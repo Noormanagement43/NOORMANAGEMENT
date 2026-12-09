@@ -113,7 +113,7 @@ async function canonicalJobs(school,me){
  notes:ok(items.filter(x=>x.kind!=='assignment').map(x=>({...x,content:x.body,subject_id:x.subject_name,updated_at:x.updated_at||x.created_at}))),
  assignments:ok(items.filter(x=>x.kind==='assignment').map(x=>({...x,instructions:x.body,subject_id:x.subject_name,assignment_type:'Class assignment'}))),
  submissions:map(db().from('noor_assignment_submissions').select('*').eq('institution_id',school).eq('student_membership_id',me.membership_id),rows=>rows.map(x=>({...x,assignment_id:x.learning_item_id,answer_text:x.answer,status:'submitted'}))),
- assessments:ok((results.data||[]).map(x=>({id:x.id,title:x.assessment_title,assessment_date:x.assessed_on,max_marks:x.max_marks,subject_id:x.subject_name,status:'marked',assessment_type:x.assessment_kind||'test'}))),
+ assessments:ok((results.data||[]).map(x=>({id:x.id,title:x.assessment_title,assessment_date:x.assessed_on,source_quiz_attempt_id:x.source_quiz_attempt_id,max_marks:x.max_marks,subject_id:x.subject_name,status:'marked',assessment_type:x.assessment_kind||'test'}))),
  results:ok((results.data||[]).map(x=>({id:x.id,assessment_id:x.id,marks_obtained:x.marks,teacher_feedback:x.feedback}))),
  attendance:db().from('attendance_records').select('id,session_id,status:attendance_status,marked_at,class_sessions!inner(starts_at)').eq('institution_id',school).eq('student_membership_id',me.membership_id).gte('class_sessions.starts_at',sessionStart+'T00:00:00+05:30').lt('class_sessions.starts_at',sessionEnd+'T00:00:00+05:30').order('marked_at',{ascending:false}).limit(420),
  events:map(eventQuery(),rows=>rows.filter(x=>x.kind!=='notice').map(x=>({...x,event_type:x.kind}))),
@@ -286,7 +286,9 @@ function studentNotifications(){
   box('Messages & School Notices','In-app delivery is separate from optional email delivery.',
    (noticesHtml||personalHtml)?'<div class="sp-list">'+noticesHtml+personalHtml+'</div>':empty('No notifications or school notices yet.')));
 }
-function marksTable(m){return m.length?'<div class="sp-table-scroll"><table><thead><tr><th>Date</th><th>Test</th><th>Subject</th><th>Marks</th><th>Feedback</th></tr></thead><tbody>'+m.slice().reverse().map(x=>'<tr><td>'+E(date(x.assessment.assessment_date))+'</td><td>'+E(x.assessment.title)+'</td><td>'+E(subject(x.assessment.subject_id))+'</td><td><strong>'+E(money(x.marks_obtained))+' / '+E(money(x.assessment.max_marks))+'</strong></td><td>'+E(x.teacher_feedback||'Awaiting feedback')+'</td></tr>').join('')+'</tbody></table></div>':empty('No teacher-marked results available.');
+function marksTable(m){return m.length?'<div class="sp-table-scroll"><table><thead><tr><th>Date</th><th>Test</th><th>Subject</th><th>Marks</th><th>Feedback</th></tr></thead><tbody>'+m.slice().reverse().map(x=>'<tr><td>'+E(date(x.assessment.assessment_date))+'</td><td>'+E(x.assessment.title)+'</td><td>'+E(subject(x.assessment.subject_id))+'</td><td><strong>'+E(money(x.marks_obtained))+' / '+E(money(x.assessment.max_marks))+'</strong></td><td>'+E(x.teacher_feedback||'Awaiting feedback')+
+ (x.assessment.assessment_type==='weekly_quiz'&&x.assessment.source_quiz_attempt_id?
+ '<br><button type="button" class="sp-action ghost" data-sp-recovery="'+E(x.assessment.source_quiz_attempt_id)+'">Smart Catch-Up</button>':'')+'</td></tr>').join('')+'</tbody></table></div>':empty('No teacher-marked results available.');
 }
 function progress(){
  const list=visibleMarks(),all=eligible();
@@ -298,6 +300,26 @@ function progress(){
  '<div class="sp-grid">'+box('Subject-wise Marks','Average of recorded scored tests',barsMarkup(list))+box('Test Improvement','Chronological score trend; hover points for original test',lineMarkup(list.filter(x=>x.pct!=null)))+'</div>'+
  box('Assessment-wise Performance','Assessment title is used as the topic label until chapter metadata is available',topicBars(list.filter(x=>x.pct!=null)))+box('Attendance Trend','Weekly rates calculated only from teacher-submitted sessions',weekTrend())+
  box('Weekly Subject Quiz Marks','Saturday dates · teacher-approved results only',marksTable(list.filter(x=>x.assessment.assessment_type==='weekly_quiz')))+box('Recent Results & Teacher Feedback','Original marks / maximum marks',marksTable(list)));
+ document.querySelectorAll('#view-student-progress [data-sp-recovery]').forEach(button=>button.onclick=async()=>{
+  if(!window.NOOR_RECOVERY)return;
+  const dialog=document.createElement('dialog');
+  dialog.className='nq nq-dialog';
+  dialog.setAttribute('aria-label','Smart Catch-Up');
+  dialog.innerHTML='<h3>Smart Catch-Up</h3><button type="button" class="soft">Close</button><div>Loading your result…</div>';
+  dialog.querySelector('button').onclick=()=>dialog.close();
+  dialog.onclose=()=>dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  const panel=dialog.querySelector('div');
+  try{
+   const c=await window.NOOR_SHARED_TIMETABLE.context();
+   const {data,error}=await c.db.from('noor_quiz_attempts').select('quiz_id').eq('institution_id',c.school.id)
+    .eq('student_membership_id',c.membership.id).eq('id',button.dataset.spRecovery).single();
+   if(error)throw error;
+   if(dialog.open)await window.NOOR_RECOVERY.student(c,{id:data.quiz_id},panel);
+  }catch(error){panel.textContent=error.message;}
+ });
+
 }
 function attendance(){
  const ar=data.recordDays||[],cnt=ar.length,a=ar.filter(x=>x.status==='present').length,b=ar.filter(x=>x.status==='absent').length,l=ar.filter(x=>x.status==='late').length;

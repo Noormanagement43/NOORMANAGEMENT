@@ -135,7 +135,7 @@ async function render(){
  '<section class="nt-class-summary" id="ntClassSummary" aria-label="Today’s class attendance" aria-live="polite"><p>Loading attendance…</p></section>'+
  window.NOOR_DASHBOARD_EXPERIENCE.teacherFocus(todayPeriods,runByPeriod,app.school?.timezone)+
  '<div class="nt-columns"><div><section class="nt-card"><div class="nt-card-head"><div><span class="nt-icon">▣</span><h2>My Period Schedule</h2><time class="nt-schedule-day">'+esc(new Date().toLocaleDateString('en-IN',{weekday:'long',timeZone:app.school?.timezone||'Asia/Kolkata'}))+'</time></div><button class="nt-btn" data-link="schedules">Manage periods</button></div>'+
- '<div class="nt-timeline">'+periodSlotsHTML(approved,runByPeriod,result.slots||[])+'</div>'+
+ '<div class="nt-timeline">'+periodSlotsHTML(approved,runByPeriod,result.slots||[])+'</div><div data-recovery-periods></div>'+
  '<div class="nt-review-requests">'+
  (rejectedToday.length?'<p class="nt-muted">Review unavailable periods: '+rejectedToday.map(x=>esc(x.subject_name)).join(' · ')+'</p>':'')+
  '</div>'+
@@ -153,6 +153,9 @@ async function render(){
  '<section class="nt-card nt-attendance"><div class="nt-card-head"><div><span class="nt-icon">♟</span><h2>Student Attendance</h2></div><button class="nt-btn" data-link="attendance">View Full Attendance →</button></div><div id="ntAttendanceEmbed" class="nt-attendance-register-preview"><div class="nt-attendance-symbol">✓</div><div><b>Open your attendance register</b><p>Choose a real class and section; save marks to the school database. Offline entries require syncing.</p></div><button class="nt-btn primary" data-action="take-attendance">Open Register ↗</button></div></section>'+
  '<section class="nt-card"><div class="nt-card-head"><div><span class="nt-icon">◷</span><h2>Recent Activity</h2></div><button class="nt-btn small" data-link="calendar">School Calendar</button></div><div class="nt-activity">'+activityHtml(activities)+'</div></section>'+
  '<input id="ntHiddenPhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>';
+ const recoveryHost=wrapper.querySelector('[data-recovery-periods]');
+ if(recoveryHost&&window.NOOR_RECOVERY)window.NOOR_SHARED_TIMETABLE.context().then(
+  context=>window.NOOR_RECOVERY.periodList(context,recoveryHost)).catch(()=>{});
  const readErrors=[extra.error,periods.error,runs.error,checkin.error,assignees.error,personal.error,notices.error,calendar.error,assignment.error,membership.error].filter(Boolean);
  if(readErrors.length){const warning=document.createElement('p');warning.className='nt-followup';warning.textContent='Some school records could not be loaded. Check your account permissions or connection and try again.';wrapper.querySelector('.nt-checkin-first')?.insertAdjacentElement('afterend',warning);}
  const dash=wrapper.querySelector('.noor-t4'),profileNode=dash?.querySelector('.nt-profile');

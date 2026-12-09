@@ -90,20 +90,46 @@ async function teacher(host){
  async function saved(){
   const rows=await result(c,c.db.from('noor_weekly_quizzes').select('*').eq('institution_id',c.school.id).eq('created_by',c.userId).order('quiz_date',{ascending:false}).limit(150));
   const area=host.querySelector('[data-saved]'),catchUp=window.NOOR_SMART_CATCH_UP;
-  const pilotRows=catchUp?rows.filter(q=>catchUp.eligible(q,gs.find(g=>g.group_id===q.academic_group_id),gs)):[];
-  const assigned=pilotRows.length?await window.NOOR_TEACHER_DATA.assignments(c).catch(()=>[]):[];
+  const catchUpTests=catchUp?await catchUp.tests(c).catch(()=>null):[];
   same(c);
+  const available=new Map((catchUpTests||[]).map(q=>[q.id,q]));
+  const renderCatchUp=q=>'<button class="soft" data-catch-up="'+E(q.id)+'">Smart Catch-Up</button><div></div>';
   area.innerHTML=rows.map(q=>{
    const group=gs.find(g=>g.group_id===q.academic_group_id);
-   const pilot=pilotRows.includes(q)&&assigned.some(g=>g.group_id===q.academic_group_id);
    return '<article class="nq-review"><h3>'+E(q.title)+'</h3><p>'+E(q.subject_name)+' · '+E(group?.class_label||'Class')+' · '+E(q.quiz_date)+' · '+q.max_marks+' marks</p>'+
     '<button class="soft" data-review="'+q.id+'">Submissions & teacher review</button><div data-review-slot></div>'+
-    (recovery?.eligible(q)&&group?'<button class="soft" data-recovery="'+q.id+'">Smart Catch-Up</button><div></div>':'')+
-    (pilot?'<button class="soft" data-catch-up="'+q.id+'">Earlier catch-up assignments</button><div data-catch-up-slot></div>':'')+'</article>';
-  }).join('')||'<p>No published tests yet.</p>';
+    (available.has(q.id)?renderCatchUp(q):'')+'</article>';
+  }).join('');
+  const ownIds=new Set(rows.map(q=>q.id));
+  for(const q of available.values()){
+   if(ownIds.has(q.id))continue;
+   const group=gs.find(g=>g.group_id===q.academic_group_id);
+   area.insertAdjacentHTML('beforeend','<article class="nq-review"><h3>'+E(q.title)+'</h3><p>'+
+    E(q.subject_name)+' · '+E(group?.class_label||'Class')+' · '+E(q.quiz_date)+'</p>'+renderCatchUp(q)+'</article>');
+  }
+  if(catchUpTests===null)area.insertAdjacentHTML('beforeend','<p role="status">Smart Catch-Up is temporarily unavailable. Reopen Assignments to retry.</p>');
+  if(!rows.length&&!available.size&&catchUpTests!==null)area.innerHTML='<p>No published tests yet.</p>';
   area.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>legacy.review(c,rows.find(q=>q.id===b.dataset.review),b.nextElementSibling).catch(e=>A().toast?.(e.message,'error')));
-  area.querySelectorAll('[data-recovery]').forEach(b=>b.onclick=()=>recovery.teacher(c,rows.find(q=>q.id===b.dataset.recovery),b.nextElementSibling));
-  area.querySelectorAll('[data-catch-up]').forEach(b=>b.onclick=()=>catchUp.teacher(c,rows.find(q=>q.id===b.dataset.catchUp),b.nextElementSibling));
+  if(catchUp&&(rows.length||available.size||catchUpTests===null)){
+   area.insertAdjacentHTML('beforeend','<button type="button" class="soft" data-refresh-catch-up>Refresh Smart Catch-Up availability</button><p data-catch-up-error role="status"></p>');
+   area.querySelector('[data-refresh-catch-up]').onclick=async event=>{
+    const button=event.currentTarget;
+    button.disabled=true;
+    try{await saved();}
+    catch(error){area.querySelector('[data-catch-up-error]').textContent=error.message;}
+    finally{button.disabled=false;}
+   };
+  }
+  area.querySelectorAll('[data-catch-up]').forEach(button=>button.onclick=()=>{
+   const quiz=available.get(button.dataset.catchUp),panel=button.nextElementSibling;
+   panel.innerHTML='<div></div>';
+   catchUp.teacher(c,quiz,panel.firstElementChild);
+   if(quiz.can_assign&&ownIds.has(quiz.id)&&recovery){
+    panel.insertAdjacentHTML('beforeend','<details><summary>Revision lesson and next weekly test</summary><div></div></details>');
+    const details=panel.lastElementChild;
+    details.ontoggle=()=>{if(details.open&&!details.lastElementChild.firstChild)recovery.teacher(c,quiz,details.lastElementChild);};
+   }
+  });
  }
  await saved();
  }catch(ex){host.innerHTML=shell('Assignments','<p role="status">'+E(ex.message)+'</p>');}
@@ -120,7 +146,7 @@ const visual=key=>{const paths={sun:'<circle cx="12" cy="12" r="4" fill="#ffbd37
 function brand(c){const school=A().school||c.school;return school.logo_url?'<img class="ntest-logo" src="'+E(school.logo_url)+'" alt="'+E(c.school.name)+' logo">':'<span class="ntest-logo ntest-monogram">'+E(c.school.name.slice(0,1))+'</span>';}
 async function student(host){
  const section=document.createElement('section');section.className='nq ntests';host.prepend(section);section.innerHTML='<h2>Online Tests</h2><p role="status">Loading your class tests…</p>';
- try{const c=await window.NOOR_SHARED_TIMETABLE.context();same(c);const rows=await call(c,'noor_paper_list',{});
+ try{const c=await window.NOOR_SHARED_TIMETABLE.context();same(c);window.NOOR_SMART_CATCH_UP?.student(c,host);const rows=await call(c,'noor_paper_list',{});
  section.innerHTML='<h2>Online Tests</h2><p>Weekly tests, monthly tests and school exams for your class / section.</p><div data-test-list>'+rows.map(q=>'<article class="nq-card ntest-list-item"><div><small>'+E(labels[q.assessment_kind]||'Weekly Test')+' · '+E(q.quiz_date)+'</small><h3>'+E(q.title)+'</h3><p>'+E(q.subject_name)+' · '+q.question_count+' questions · '+q.max_marks+' marks</p></div><button data-open-test="'+q.id+'" '+(q.submitted||q.started?'disabled':'')+'>'+ (q.submitted?'Submitted':q.started?'Already Started':'Open Paper')+'</button>'+
  (window.NOOR_RECOVERY?.eligible(q)&&(q.submitted||q.quiz_date<today(c))?'<button type="button" class="soft" data-result="'+E(q.id)+'" aria-expanded="false">View result &amp; Smart Catch-Up</button><div hidden></div>':'')+'</article>').join('')+'</div><div data-paper></div>';
  if(!rows.length)section.insertAdjacentHTML('beforeend','<p>No published tests for your class yet.</p>');section.querySelectorAll('[data-open-test]').forEach(b=>b.onclick=()=>openPaper(c,rows.find(q=>q.id===b.dataset.openTest),()=>{b.textContent='Submitted';b.disabled=true;}).catch(e=>A().toast?.(e.message,'error')));
@@ -130,7 +156,6 @@ async function student(host){
   button.setAttribute('aria-expanded',String(!panel.hidden));
   if(!panel.hidden)window.NOOR_RECOVERY.student(c,rows.find(q=>q.id===button.dataset.result),panel);
  });
- window.NOOR_SMART_CATCH_UP?.student(c,host);
  }catch(ex){section.textContent='Tests unavailable: '+ex.message;}
 }
 let activeExam=null;

@@ -67,7 +67,7 @@ async function teacher(c,groupId,studentId,subjectInput=''){
  const selected=groups.find(g=>g.group_id===groupId)||groups[0],cls=selected.class_id;
  const [all,qs,periods,deps]=await Promise.all([
   qry(c,'learning_concepts','id,class_group_id,subject_name,concept_title,status,created_at,curriculum_version'),
-  c.db.from('noor_weekly_quizzes').select('id,academic_group_id,title,subject_name,questions,quiz_date').eq('institution_id',c.school.id).eq('academic_group_id',selected.group_id).order('quiz_date',{ascending:false}).limit(40),
+  c.db.from('noor_weekly_quizzes').select('id,academic_group_id,title,subject_name,questions,quiz_date,assessment_kind,created_by').eq('institution_id',c.school.id).eq('academic_group_id',selected.group_id).order('quiz_date',{ascending:false}).limit(40),
   c.db.from('teacher_timetable_periods').select('subject_name').eq('institution_id',c.school.id).eq('academic_group_id',selected.group_id).limit(100),
   qry(c,'concept_dependencies','concept_id,prerequisite_concept_id')]);
  if(qs.error)throw qs.error;if(periods.error)throw periods.error;check(c);
@@ -102,6 +102,9 @@ async function teacher(c,groupId,studentId,subjectInput=''){
  '<div class="lgt-graph">'+dependencies.map(d=>'<p>'+E(conceptMap.get(d.prerequisite_concept_id)?.concept_title||'Prerequisite')+' → '+E(conceptMap.get(d.concept_id)?.concept_title||'Topic')+'</p>').join('')+
  '</div>'+(concepts.length?'<p>'+concepts.map(x=>E(x.concept_title)+' ('+E(x.curriculum_version)+')').join(' · ')+'</p>':'<p>No concepts configured for this subject yet.</p>')+
  '<small>Prerequisite links identify possibilities, not verified root causes.</small>');
+ const recoveryRows=quizRows.filter(q=>q.created_by===c.userId&&window.NOOR_RECOVERY?.eligible(q));
+ if(recoveryRows.length)html+=box('Smart Catch-Up',recoveryRows.map(q=>
+  button(q.title,'recovery:'+q.id)+'<div></div>').join(''));
  if(concepts.length&&quizRows.length)html+=box('Map real assessment questions','<p>Mapping is teacher-approved. Only checked, saved results contribute evidence.</p>'+
  quizRows.slice(0,8).map(q=>(q.questions||[]).slice(0,30).map((item,i)=>
  '<div class="lgt-map-line"><small>'+E(time(q.quiz_date))+' · '+E(q.title)+'</small><p>Q'+(i+1)+'. '+E(item.prompt)+'</p>'+
@@ -265,6 +268,12 @@ document.addEventListener('click',async e=>{
  const c=session;if(!c||!dlg)return;
  try{
     if(act.startsWith('ai-root:')||act.startsWith('ai-forecast:')){const [which,id,member]=act.split(':');const all=await qry(c,'learning_concepts','id,concept_title,status',{id});const concept=all.find(x=>x.id===id&&x.status==='approved');if(!concept)throw Error('Approved concept unavailable.');b.disabled=true;try{const output=await aiProposal(c,member,concept,which==='ai-root'?'root_cause':'forecast');const dest=b.parentElement.querySelector('[data-lgt-ai-result]');if(dest)dest.innerHTML='<p><b>Teacher-review suggestion:</b> '+E(output.explanation)+'</p><small>Evidence state: '+E(output.evidence_state)+' · Confidence: '+E(Math.round(100*output.confidence))+'% · Not a confirmed diagnosis</small>';}finally{b.disabled=false;}return;}
+  if(act.startsWith('recovery:')){
+   const [q]=await qry(c,'noor_weekly_quizzes','id,questions,assessment_kind,created_by',{id:act.split(':')[1]});
+   if(q?.created_by!==c.userId||!window.NOOR_RECOVERY?.eligible(q))throw Error('Assigned weekly test required.');
+   window.NOOR_RECOVERY.teacher(c,q,b.nextElementSibling);
+   return;
+  }
   if(act==='load-subject'){const el=dlg.querySelector('[data-lgt-subject]'),group=dlg.querySelector('[data-lgt-group]'),student=dlg.querySelector('[data-lgt-student]');await teacher(c,group.value,student?.value||null,el.value);return;}
   if(act.startsWith('confirm:')||act.startsWith('resolve:')||act.startsWith('dismiss:')){const [action,concept,member]=act.split(':');await rpc(c,'noor_lg_review',{p_student:member,p_concept:concept,p_action:action});status('Teacher review saved.');return;}
   if(act.startsWith('complete:')){await rpc(c,'noor_lg_complete',{p_plan:act.split(':')[1]});await student(c);return;}

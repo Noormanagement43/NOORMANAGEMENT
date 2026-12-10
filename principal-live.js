@@ -659,7 +659,7 @@ async function refresh(){
     const liveBadge=q('#pd-running-live');
     liveBadge.dataset.live=String(!periodError&&runningPeriods.length>0);
     liveBadge.textContent=periodError?'Unavailable':runningPeriods.length?'● Live':'No active period';
-    const formatClock=value=>{const m=String(value||'').match(/^(\\d{1,2}):(\\d{2})/);if(!m)return '—';const h=Number(m[1]);return (h%12||12)+':'+m[2]+' '+(h>=12?'PM':'AM');};
+    const formatClock=value=>{const m=String(value||'').match(/^(\d{1,2}):(\d{2})/);if(!m)return '—';const h=Number(m[1]);return (h%12||12)+':'+m[2]+' '+(h>=12?'PM':'AM');};
     const windows=[...new Set(runningPeriods.map(p=>formatClock(p.start_time)+' – '+formatClock(p.end_time)))];
     q('#pd-running-clock').textContent=windows.length===1?windows[0]+' · '+d.tz:'School time '+d.time+' · '+d.tz;
     q('#pd-periods').innerHTML=periodError?empty('Could not load current periods. Refresh to retry.'):
@@ -712,7 +712,9 @@ function connect(){
   for(const table of ['noor_teacher_periods','noor_teacher_period_runs','noor_staff_attendance','attendance_sessions','attendance_records','noor_teacher_lesson_logs','school_notices','calendar_events','school_tasks','profiles','classes','noor_principal_dashboard_settings'])channel.on('postgres_changes',{event:'*',schema:'public',table,filter:'school_id=eq.'+a().schoolId},refresh);
   channel.on('postgres_changes',{event:'*',schema:'public',table:'sections'},refresh);
   }
-  channel.subscribe();
+  channel.subscribe(status=>{
+    if(status==='SUBSCRIBED'&&identity===key&&permitted())refresh();
+  });
   if(!timer)timer=setInterval(()=>{if(!document.hidden)refresh()},30000);
 }
 
@@ -728,6 +730,7 @@ function render(){
 
 window.addEventListener('noor:school-message-saved',()=>{if(permitted())refresh();});
 window.addEventListener('focus',()=>{if(permitted())refresh();});
+window.addEventListener('online',()=>{if(permitted())refresh();});
 window.addEventListener('noor:timetable-saved',()=>{if(permitted())refresh();});
 window.NOOR_PRINCIPAL_LIVE={render,refresh,aggregate,clock,activePeriods,showStaffProfile,showStudentDashboard};
 })();

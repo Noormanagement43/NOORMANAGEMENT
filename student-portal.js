@@ -68,7 +68,7 @@ function ownClassPeriods(rows,me,school){
  });
 }
 function studentPeriodState(row){
- if(window.NOOR_DASHBOARD_EXPERIENCE?.periodState){const label=window.NOOR_DASHBOARD_EXPERIENCE.teacherPeriodState(row,new Map(),app().school?.timezone);return{label:label==='Live'?'LIVE':label==='Pending'?'Upcoming':label,tone:label==='Complete'?'np-finished':label==='Live'?'np-ongoing':''};}
+ if(window.NOOR_DASHBOARD_EXPERIENCE?.teacherPeriodState){const label=window.NOOR_DASHBOARD_EXPERIENCE.teacherPeriodState(row,new Map(),app().school?.timezone);return{label:label==='Live'?'LIVE':label==='Pending'?'Upcoming':label,tone:label==='Complete'?'np-finished':label==='Live'?'np-ongoing':''};}
  if(row.completed||row.progress_status==='completed')return{label:'Completed',tone:'np-finished'};
  if(row.progress_status==='ongoing')return{label:'In Progress',tone:'np-ongoing'};
  if(row.schedule_status==='Scheduled now')return{label:'Scheduled now',tone:'np-scheduled'};
@@ -406,9 +406,13 @@ function connectLive(){
  }));
  channel=c.subscribe();
 }
-async function render(){if(!mine())return;document.body.classList.add('noor-student-mode');root().innerHTML='<div class="sp-root">'+empty('Loading your private school records…')+'</div>';loading=true;try{await readAll();overview();connectLive()}catch(e){root().innerHTML='<div class="sp-root">'+empty('Student portal could not load: '+(e.message||e))+'</div>'}finally{loading=false}}
-async function refresh(silent=false){if(loading||!mine())return;loading=true;try{await readAll();const id=document.querySelector('#workspace .view.active')?.id?.replace('view-','');if(id==='overview')overview();else if(id==='school-calendar')window.NOOR_SCHOOL_CALENDAR?.open();else await run(id);if(!silent)app().toast?.('Student data refreshed.','success')}catch(e){app().toast?.(e.message||'Refresh failed','error')}finally{loading=false}}
+async function render(){if(!mine())return;document.body.classList.add('noor-student-mode');root().innerHTML='<div class="sp-root">'+empty('Loading your private school records…')+'</div>';loading=true;try{await readAll();overview();connectLive()}catch(e){root().innerHTML='<div class="sp-root">'+empty('Student portal could not load: '+(e.message||e))+'</div>'}finally{finishStudentRead()}}
+async function refresh(silent=false){if(loading||!mine())return;loading=true;try{await readAll();const id=document.querySelector('#workspace .view.active')?.id?.replace('view-','');if(id==='overview')overview();else if(id==='school-calendar')window.NOOR_SCHOOL_CALENDAR?.open();else await run(id);if(!silent)app().toast?.('Student data refreshed.','success')}catch(e){app().toast?.(e.message||'Refresh failed','error')}finally{finishStudentRead()}}
 let lastPeriodRefresh=0,periodRead=false,periodQueued=false;
+function finishStudentRead(){
+ loading=false;
+ if(periodQueued){periodQueued=false;void refreshCurrentPeriods();}
+}
 function paintCurrentPeriods(){
  const day=window.NOOR_SHARED_TIMETABLE.weekday(),rows=studentDayPeriods(data.periods||[],p(),sid(),day);
  const host=root()?.querySelector('#spCurrentPeriods');
@@ -420,12 +424,13 @@ function paintCurrentPeriods(){
 }
 async function refreshCurrentPeriods(){
  if(!mine()||document.hidden||!window.NOOR_ACCOUNT_CONTEXT?.enabled())return;
- if(periodRead){periodQueued=true;return;}
+ if(loading||periodRead){periodQueued=true;return;}
  periodRead=true;
- const uid=u().id,school=sid(),group=p().section_id||p().class_id;
+ const uid=u().id,school=sid(),group=p().section_id||p().class_id,readData=data;
  try{
   const result=await studentPeriods(school);
   if(result.error||u()?.id!==uid||sid()!==school||(p().section_id||p().class_id)!==group)return;
+  if(loading||data!==readData){periodQueued=true;return;}
   lastPeriodRefresh=Date.now();
   periodClockDay=window.NOOR_SHARED_TIMETABLE.schoolDay(app().school?.timezone);
   data.periods=result.data;
@@ -433,7 +438,7 @@ async function refreshCurrentPeriods(){
  }catch{/* Realtime and the next clock tick can retry. */}
  finally{
   periodRead=false;
-  if(periodQueued){periodQueued=false;void refreshCurrentPeriods();}
+  if(periodQueued&&!loading){periodQueued=false;void refreshCurrentPeriods();}
  }
 }
 window.addEventListener('noor:period-clock',()=>{
